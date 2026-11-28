@@ -1,6 +1,5 @@
 import AppKit
 
-/// The switcher: a non-activating panel with one row per window (icon + title).
 final class Panel {
     var onPick: (Int) -> Void = { _ in }
 
@@ -28,8 +27,7 @@ final class Panel {
         list.onPick = { [unowned self] in onPick($0) }
     }
 
-    /// Shows the panel after `Config.showDelay`, so a quick ⌘⇥ never flashes it.
-    func show(_ windows: [WindowInfo], selected: Int) {
+    func scheduleShow(_ windows: [WindowInfo], selected: Int) {
         pending?.cancel()
         list.windows = windows
         list.selected = selected
@@ -51,13 +49,13 @@ final class Panel {
     }
 
     private func present() {
-        let screen = Panel.activeScreen(list.windows.first)
+        let screen = Panel.screenContaining(list.windows[0])
         let visible = screen.visibleFrame
         let usableWidth = visible.width * Panel.comfortableWidth(screen)
-        let width = min(max(list.contentWidth() + 2 * Config.panelPadding, usableWidth * Config.minWidthRatio),
-                        usableWidth * Config.maxWidthRatio)
+        let width = min(max(list.contentWidth() + 2 * Config.panelPadding, usableWidth * Config.minUsableWidthShare),
+                        usableWidth * Config.maxUsableWidthShare)
         list.visibleRows = max(1, min(list.windows.count,
-            Int((screen.frame.height * Config.maxHeightRatio - 2 * Config.panelPadding) / ListView.rowHeight)))
+            Int((screen.frame.height * Config.maxScreenHeightShare - 2 * Config.panelPadding) / ListView.rowHeight)))
         let height = CGFloat(list.visibleRows) * ListView.rowHeight + 2 * Config.panelPadding
         let frame = NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2, width: width, height: height)
         panel.setFrame(frame.integral, display: false)
@@ -67,23 +65,26 @@ final class Panel {
         panel.orderFrontRegardless()
     }
 
-    /// The screen holding the frontmost window, like AltTab's "Active screen".
-    private static func activeScreen(_ window: WindowInfo?) -> NSScreen {
-        guard let window, let primary = NSScreen.screens.first else { return NSScreen.main ?? NSScreen.screens[0] }
-        let center = NSPoint(x: window.bounds.midX, y: primary.frame.height - window.bounds.midY) // CG → AppKit
-        return NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.main ?? primary
+    private static func screenContaining(_ window: WindowInfo) -> NSScreen {
+        let primary = NSScreen.screens[0]
+        // CGWindowList bounds start at the top-left of the primary screen; NSScreen frames at its bottom-left.
+        let center = NSPoint(x: window.cgBounds.midX, y: primary.frame.height - window.cgBounds.midY)
+        return NSScreen.screens.first { $0.frame.contains(center) } ?? primary
     }
 
-    /// AltTab's width rule: big screens get a narrower share so the panel stays readable.
     private static func comfortableWidth(_ screen: NSScreen) -> CGFloat {
-        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return 0.9 }
+        let share = Config.usableScreenWidthShare
+        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return share.upperBound }
         let millimeters = CGDisplayScreenSize(id).width
-        return millimeters > 0 ? min(0.9, max(0.45, 600 / millimeters)) : 0.9
+        guard millimeters > 0 else { return share.upperBound }
+        return min(share.upperBound, max(share.lowerBound, Config.readableWidthMillimeters / millimeters))
     }
 }
 
 private final class ListView: NSView {
-    static let rowHeight = Config.iconSize + 2 * Config.rowInset
+    static let rowHeight = Config.iconSize + 2 * Config.rowPadding
+    static let font = NSFont.systemFont(ofSize: Config.fontSize)
+    static let lineHeight = ceil(font.boundingRectForFont.height)
 
     var windows: [WindowInfo] = []
     var selected = 0
@@ -94,7 +95,7 @@ private final class ListView: NSView {
     private let titleAttributes: [NSAttributedString.Key: Any] = {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail
-        return [.font: NSFont.systemFont(ofSize: Config.fontSize), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
+        return [.font: ListView.font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
     }()
 
     override var isFlipped: Bool { true }
@@ -102,7 +103,7 @@ private final class ListView: NSView {
 
     func contentWidth() -> CGFloat {
         let widest = windows.map { ($0.title as NSString).size(withAttributes: titleAttributes).width }.max() ?? 0
-        return widest + Config.iconSize + Config.iconTitleSpacing + 2 * Config.rowInset
+        return widest + Config.iconSize + Config.iconTitleSpacing + 2 * Config.rowPadding
     }
 
     func scrollToSelection() {
@@ -124,14 +125,13 @@ private final class ListView: NSView {
                 path.lineWidth = Config.highlightBorder
                 path.stroke()
             }
-            let iconRect = NSRect(x: row.minX + Config.rowInset, y: row.midY - Config.iconSize / 2,
+            let iconRect = NSRect(x: row.minX + Config.rowPadding, y: row.midY - Config.iconSize / 2,
                                   width: Config.iconSize, height: Config.iconSize)
             windows[index].icon?.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1,
                                       respectFlipped: true, hints: nil)
             let textX = iconRect.maxX + Config.iconTitleSpacing
-            let lineHeight = ceil(NSFont.systemFont(ofSize: Config.fontSize).boundingRectForFont.height)
-            let textRect = NSRect(x: textX, y: row.midY - lineHeight / 2,
-                                  width: row.maxX - Config.rowInset - textX, height: lineHeight)
+            let textRect = NSRect(x: textX, y: row.midY - ListView.lineHeight / 2,
+                                  width: row.maxX - Config.rowPadding - textX, height: ListView.lineHeight)
             (windows[index].title as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
                                                     attributes: titleAttributes)
         }

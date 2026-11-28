@@ -1,5 +1,4 @@
 #!/bin/bash
-# Update makaltab to the latest release tag and reinstall it.
 set -euo pipefail
 
 SRC="$HOME/.local/share/makaltab"

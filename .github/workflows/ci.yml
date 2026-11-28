@@ -16,8 +16,7 @@ jobs:
         run: scripts/check-permissions.sh
 
   build:
-    # Needs Xcode with the macOS 27 SDK. If this image lacks it, pin a newer macos-* image.
-    runs-on: macos-latest
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - name: SDK version

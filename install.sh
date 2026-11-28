@@ -1,7 +1,4 @@
 #!/bin/bash
-# Install or reinstall makaltab.
-#   curl -fsSL https://raw.githubusercontent.com/grzegorzbartman/makaltab/main/install.sh | bash
-# Run from a checkout, it installs that checkout as it is (makaltab-update uses this).
 set -euo pipefail
 
 REPO_URL="${MAKALTAB_REPO:-https://github.com/grzegorzbartman/makaltab.git}"
@@ -22,11 +19,10 @@ if ! command -v swiftc >/dev/null; then
     exit 1
 fi
 
-# Piped through curl there is no script file (BASH_SOURCE is empty) and no checkout yet: clone, switch to the
-# latest release, run the checkout's copy. Never fall back to the current directory, even if it is a checkout.
-here=""
-if [ -n "${BASH_SOURCE[0]:-}" ]; then here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; fi
-if [ -z "$here" ] || [ ! -f "$here/src/Hotkey.swift" ]; then
+# Piped through curl, bash has no script file, so BASH_SOURCE is empty.
+script_dir=""
+if [ -n "${BASH_SOURCE[0]:-}" ]; then script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; fi
+if [ -z "$script_dir" ] || [ ! -f "$script_dir/src/Hotkey.swift" ]; then
     if [ ! -d "$SRC/.git" ]; then
         git clone -q "$REPO_URL" "$SRC"
     fi
@@ -34,12 +30,11 @@ if [ -z "$here" ] || [ ! -f "$here/src/Hotkey.swift" ]; then
     if [ -n "$tag" ]; then git -C "$SRC" checkout -q "$tag"; fi
     exec "$SRC/install.sh"
 fi
-cd "$here"
+cd "$script_dir"
 
 [ "${MAKALTAB_ADHOC:-0}" = 1 ] || scripts/signing-cert.sh
 ./build.sh
 
-# Replace the running copy.
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 pkill -x Makaltab 2>/dev/null || true
 mkdir -p "$(dirname "$APP")"
@@ -72,8 +67,8 @@ EOF
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
 mkdir -p "$BIN"
-ln -sf "$here/bin/makaltab-update" "$BIN/makaltab-update"
-ln -sf "$here/uninstall.sh" "$BIN/makaltab-uninstall"
+ln -sf "$script_dir/bin/makaltab-update" "$BIN/makaltab-update"
+ln -sf "$script_dir/uninstall.sh" "$BIN/makaltab-uninstall"
 
 if pgrep -x AltTab >/dev/null; then
     osascript -e 'quit app "AltTab"' || true

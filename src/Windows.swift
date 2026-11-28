@@ -6,13 +6,13 @@ struct WindowInfo {
     let appName: String
     let title: String
     let icon: NSImage?
-    let bounds: CGRect // CoreGraphics coordinates: origin top-left of the main screen
+    let cgBounds: CGRect
     let element: AXUIElement?
 }
 
 enum Windows {
-    /// Normal, visible windows on the current Space, front to back (≈ most recently used).
-    /// Minimized, hidden (⌘H) and fullscreen windows on other Spaces are not "on screen", so they drop out here.
+    // On-screen windows come front to back, which is most recently used first on one Space. Minimized,
+    // hidden (⌘H) and fullscreen windows on other Spaces are not on screen, so they drop out here.
     static func list() -> [WindowInfo] {
         let me = getpid()
         let trusted = AXIsProcessTrusted()
@@ -34,16 +34,18 @@ enum Windows {
             let byId = axByPid[pid] ?? axWindows(pid)
             axByPid[pid] = byId
             let element = byId[id]
-            // With AX access, a window AX does not know about is not a real app window (overlays, helpers).
-            if trusted && element == nil { continue }
+            let isAppWindow = element != nil || !trusted
+            guard isAppWindow else { continue }
             if let element, bool(element, "AXFullScreen") { continue }
             let appName = app?.localizedName ?? (w[kCGWindowOwnerName as String] as? String) ?? "?"
             let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
             result.append(WindowInfo(id: id, pid: pid, appName: appName, title: title.isEmpty ? appName : title,
-                                     icon: app?.icon, bounds: bounds, element: element))
+                                     icon: app?.icon, cgBounds: bounds, element: element))
         }
         return result
     }
+
+    static func warmUp() { _ = list() }
 
     static func focus(_ window: WindowInfo) {
         let app = AXUIElementCreateApplication(window.pid)

@@ -1,5 +1,4 @@
 #!/bin/bash
-# Builds build/Makaltab.app with swiftc (no Xcode project).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -9,10 +8,9 @@ IDENTITY="${MAKALTAB_SIGN_IDENTITY:-makaltab local signing}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp Info.plist "$APP/Contents/"
-# shellcheck disable=SC2086 # SWIFT_FLAGS is a list of flags
-swiftc -O ${SWIFT_FLAGS:-} -target arm64-apple-macos27 -framework AppKit src/*.swift -o "$APP/Contents/MacOS/Makaltab"
+read -ra extra_flags <<< "${SWIFT_FLAGS:-}"
+swiftc -O ${extra_flags[@]+"${extra_flags[@]}"} -target arm64-apple-macos27 -framework AppKit src/*.swift -o "$APP/Contents/MacOS/Makaltab"
 
-# A stable certificate keeps the Accessibility grant across rebuilds; ad-hoc loses it every time.
 if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
     codesign --force --sign "$IDENTITY" "$APP"
 else

@@ -1,16 +1,20 @@
 import AppKit
 
-/// The menu bar icon: version, update status and Quit. Nothing else belongs here.
-///
-/// Update status works like makaron's update_check.sh: `git fetch --tags` in the install checkout
-/// (~/.local/share/makaltab), then compare HEAD with the newest vX.Y.Z tag. git runs off the main thread;
-/// this is the only background work in the app, and results come back on the main thread.
 final class Menu: NSObject, NSMenuDelegate {
-    private enum Status { case checking, upToDate, available(String), devBuild, failed }
+    private enum Status {
+        case checking, upToDate, available(String), devBuild, unreachable
+
+        var isKnown: Bool {
+            switch self {
+            case .upToDate, .available, .devBuild: true
+            case .checking, .unreachable: false
+            }
+        }
+    }
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let updateItem = NSMenuItem(title: "", action: #selector(runUpdate), keyEquivalent: "")
+    private let updateItem = NSMenuItem(title: "", action: #selector(runUpdateInTerminal), keyEquivalent: "")
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     private static let checkout = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/makaltab")
     private var status = Status.checking
@@ -20,6 +24,7 @@ final class Menu: NSObject, NSMenuDelegate {
         super.init()
         let menu = NSMenu()
         menu.delegate = self
+        versionItem.title = "Makaltab \(version)"
         versionItem.isEnabled = false
         updateItem.target = self
         menu.addItem(versionItem)
@@ -41,12 +46,12 @@ final class Menu: NSObject, NSMenuDelegate {
         let available: String? = if case .available(let tag) = status { tag } else { nil }
         item.button?.image = NSImage(systemSymbolName: available == nil ? "rectangle.stack" : "arrow.down.circle",
                                      accessibilityDescription: "Makaltab")
-        switch status {
-        case .checking: versionItem.title = "Makaltab \(version)"; updateItem.title = "Checking for updates…"
-        case .upToDate: versionItem.title = "Makaltab \(version)"; updateItem.title = "Up to date"
-        case .available(let tag): versionItem.title = "Makaltab \(version)"; updateItem.title = "Update to \(tag)…"
-        case .devBuild: versionItem.title = "Makaltab \(version) (not installed with install.sh)"; updateItem.title = "Updates: n/a"
-        case .failed: versionItem.title = "Makaltab \(version)"; updateItem.title = "Couldn't check for updates"
+        updateItem.title = switch status {
+        case .checking: "Checking for updates…"
+        case .upToDate: "Up to date"
+        case .available(let tag): "Update to \(tag)…"
+        case .devBuild: "Updates: not installed with install.sh"
+        case .unreachable: "Couldn't check for updates"
         }
         updateItem.isEnabled = available != nil
     }
@@ -58,21 +63,20 @@ final class Menu: NSObject, NSMenuDelegate {
             let result = Menu.compute()
             DispatchQueue.main.async { [self] in
                 checking = false
-                // nil: offline or git failed. Keep a known answer; only replace "Checking…".
-                if let result { status = result } else if case .checking = status { status = .failed }
+                if case .unreachable = result, status.isKnown {} else { status = result }
                 render()
             }
         }
     }
 
-    private static func compute() -> Status? {
+    private static func compute() -> Status {
         guard FileManager.default.fileExists(atPath: checkout.appendingPathComponent(".git").path) else { return .devBuild }
         guard git("fetch", "-q", "--tags", "--force", "origin") != nil,
-              let tags = git("tag", "-l", "v*") else { return nil }
+              let tags = git("tag", "-l", "v*") else { return .unreachable }
         let releases = tags.split(separator: "\n").map(String.init)
             .filter { $0.range(of: #"^v\d+\.\d+\.\d+$"#, options: .regularExpression) != nil }
         guard let latest = releases.max(by: { $0.compare($1, options: .numeric) == .orderedAscending }) else { return .upToDate }
-        guard let head = git("rev-parse", "HEAD"), let target = git("rev-parse", "refs/tags/\(latest)^{commit}") else { return nil }
+        guard let head = git("rev-parse", "HEAD"), let target = git("rev-parse", "refs/tags/\(latest)^{commit}") else { return .unreachable }
         return head == target ? .upToDate : .available(latest)
     }
 
@@ -90,8 +94,7 @@ final class Menu: NSObject, NSMenuDelegate {
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Opens makaltab-update in Terminal so the user sees the progress (it rebuilds and restarts the app).
-    @objc private func runUpdate() {
+    @objc private func runUpdateInTerminal() {
         let script = Menu.checkout.appendingPathComponent("bin/makaltab-update")
         guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
         NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())

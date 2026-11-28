@@ -1,9 +1,5 @@
 import AppKit
 
-// makaltab: hold ⌘, press ⇥ to pick a window, release ⌘ to focus it.
-//   Makaltab --list      print the window list and exit (debugging)
-//   Makaltab --restore   switch the system ⌘⇥ back on and exit (after a crash)
-
 let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Makaltab.log")
 
 func log(_ message: String) {
@@ -29,29 +25,28 @@ if args.contains("--restore") {
     exit(0)
 }
 if args.contains("--list") {
-    for run in 1...2 { // the first run pays one-time setup; the second shows the real per-⌘⇥ cost
+    for pass in ["cold", "warm"] {
         let start = Date()
         let windows = Windows.list()
-        print("run \(run): AX trusted \(AXIsProcessTrusted()), \(windows.count) windows, \(Int(Date().timeIntervalSince(start) * 1000)) ms")
-        if run == 2 {
+        print("\(pass): AX trusted \(AXIsProcessTrusted()), \(windows.count) windows, \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        if pass == "warm" {
             for (i, w) in windows.enumerated() { print("  \(i). [\(w.appName)] \(w.title)") }
         }
     }
     exit(0)
 }
 
-// Always give the system ⌘⇥ back, however we exit.
-atexit { setSystemCommandTab(enabled: true) }
-for sig in [SIGTERM, SIGINT, SIGHUP] {
-    signal(sig) { _ in setSystemCommandTab(enabled: true); exit(0) }
+func restoreCommandTabOnAnyExit() {
+    atexit { setSystemCommandTab(enabled: true) }
+    for sig in [SIGTERM, SIGINT, SIGHUP] {
+        signal(sig) { _ in setSystemCommandTab(enabled: true); exit(0) }
+    }
 }
+restoreCommandTabOnAnyExit()
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-
-// Menu bar icon with version, update status and Quit. Quitting exits normally, so atexit gives ⌘⇥ back.
 let menu = Menu()
-
 let hotkey = Hotkey()
 let panel = Panel()
 var windows: [WindowInfo] = []
@@ -67,7 +62,7 @@ hotkey.onStart = { backwards in
     windows = Windows.list()
     guard !windows.isEmpty else { return }
     selected = backwards ? windows.count - 1 : min(1, windows.count - 1)
-    panel.show(windows, selected: selected)
+    panel.scheduleShow(windows, selected: selected)
 }
 hotkey.onMove = { delta in
     guard !windows.isEmpty else { return }
@@ -77,7 +72,7 @@ hotkey.onMove = { delta in
 hotkey.onCommit = focusSelected
 hotkey.onCancel = { panel.hide() }
 panel.onPick = { index in
-    hotkey.endSession()
+    hotkey.endSessionWithoutCommit()
     selected = index
     focusSelected()
 }
@@ -85,20 +80,19 @@ panel.onPick = { index in
 func startTap() {
     guard hotkey.start() else { log("event tap could not be created"); exit(1) }
     setSystemCommandTab(enabled: false)
-    _ = Windows.list() // warm-up: the first call costs ~350 ms, later ones a few ms
+    Windows.warmUp()
     log("ready")
 }
 
-// The system Accessibility prompt is the only permission dialog; we poll until it is granted.
-if AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) {
-    startTap()
-} else {
+func waitForAccessibility(then start: @escaping () -> Void) {
+    if AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) { return start() }
     log("waiting for Accessibility permission")
     Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { timer in
         guard AXIsProcessTrusted() else { return }
         timer.invalidate()
-        startTap()
+        start()
     }
 }
+waitForAccessibility(then: startTap)
 
 app.run()

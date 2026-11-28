@@ -1,6 +1,4 @@
 #!/bin/bash
-# makaltab needs exactly one permission: Accessibility (Device Control and Data Access).
-# Fail if code that would make macOS ask for screen recording, camera or microphone sneaks in.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
