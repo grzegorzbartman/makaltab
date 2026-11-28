@@ -15,6 +15,7 @@ final class Menu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let updateItem = NSMenuItem(title: "", action: #selector(runUpdateInTerminal), keyEquivalent: "")
+    private let allSpacesItem = NSMenuItem(title: "Show Windows from All Spaces", action: #selector(toggleAllSpaces), keyEquivalent: "")
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     private static let checkout = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/makaltab")
     private var status = Status.checking
@@ -29,6 +30,10 @@ final class Menu: NSObject, NSMenuDelegate {
         updateItem.target = self
         menu.addItem(versionItem)
         menu.addItem(updateItem)
+        menu.addItem(.separator())
+        allSpacesItem.target = self
+        allSpacesItem.state = Settings.showAllSpaces ? .on : .off
+        menu.addItem(allSpacesItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Makaltab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -92,6 +97,11 @@ final class Menu: NSObject, NSMenuDelegate {
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { return nil }
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @objc private func toggleAllSpaces() {
+        Settings.showAllSpaces.toggle()
+        allSpacesItem.state = Settings.showAllSpaces ? .on : .off
     }
 
     @objc private func runUpdateInTerminal() {

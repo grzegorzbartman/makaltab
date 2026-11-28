@@ -17,3 +17,12 @@ enum Config {
     static let maxUsableWidthShare: CGFloat = 0.9
     static let maxScreenHeightShare: CGFloat = 0.8
 }
+
+enum Settings {
+    private static let showAllSpacesKey = "showAllSpaces"
+
+    static var showAllSpaces: Bool {
+        get { UserDefaults.standard.bool(forKey: showAllSpacesKey) }
+        set { UserDefaults.standard.set(newValue, forKey: showAllSpacesKey) }
+    }
+}

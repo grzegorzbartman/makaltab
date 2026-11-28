@@ -11,50 +11,70 @@ struct WindowInfo {
 }
 
 enum Windows {
-    // On-screen windows come front to back, which is most recently used first on one Space. Minimized,
-    // hidden (⌘H) and fullscreen windows on other Spaces are not on screen, so they drop out here.
-    static func list() -> [WindowInfo] {
-        let me = getpid()
+    private struct Candidate {
+        let id: CGWindowID
+        let pid: pid_t
+        let app: NSRunningApplication?
+        let ownerName: String?
+        let bounds: CGRect
+        let onScreen: Bool
+    }
+
+    // CGWindowList returns windows front to back, which is most recently used first on one Space. Minimized,
+    // hidden (⌘H) and fullscreen windows on other Spaces are not on screen, so they drop out.
+    static func list(allSpaces: Bool) -> [WindowInfo] {
+        let options: CGWindowListOption = allSpaces ? [.optionAll, .excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let candidates = raw.compactMap(candidate)
+        let onOtherSpaces = windowsOrderedInOnNormalSpaces(candidates.filter { !$0.onScreen }.map(\.id))
         let trusted = AXIsProcessTrusted()
-        guard let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-        else { return [] }
         var axByPid: [pid_t: [CGWindowID: AXUIElement]] = [:]
-        var result: [WindowInfo] = []
-        for w in raw {
-            guard (w[kCGWindowLayer as String] as? Int) == 0,
-                  let id = w[kCGWindowNumber as String] as? CGWindowID,
-                  let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me,
-                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let boundsDict = w[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDict),
-                  bounds.width >= 50, bounds.height >= 50
-            else { continue }
-            let app = NSRunningApplication(processIdentifier: pid)
-            guard app?.activationPolicy == .regular else { continue }
-            let byId = axByPid[pid] ?? axWindows(pid)
-            axByPid[pid] = byId
-            let element = byId[id]
+        var current: [WindowInfo] = []
+        var other: [WindowInfo] = []
+        for c in candidates {
+            let appName = c.app?.localizedName ?? c.ownerName ?? "?"
+            if !c.onScreen {
+                guard onOtherSpaces.contains(c.id) else { continue }
+                other.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: appName, icon: c.app?.icon,
+                                        cgBounds: c.bounds, element: nil))
+                continue
+            }
+            let byId = axByPid[c.pid] ?? axWindows(c.pid)
+            axByPid[c.pid] = byId
+            let element = byId[c.id]
             let isAppWindow = element != nil || !trusted
             guard isAppWindow else { continue }
             if let element, bool(element, "AXFullScreen") { continue }
-            let appName = app?.localizedName ?? (w[kCGWindowOwnerName as String] as? String) ?? "?"
             let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
-            result.append(WindowInfo(id: id, pid: pid, appName: appName, title: title.isEmpty ? appName : title,
-                                     icon: app?.icon, cgBounds: bounds, element: element))
+            current.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
+                                      icon: c.app?.icon, cgBounds: c.bounds, element: element))
         }
-        return result
+        return current + other
     }
 
-    static func warmUp() { _ = list() }
+    static func warmUp() { _ = list(allSpaces: Settings.showAllSpaces) }
 
     static func focus(_ window: WindowInfo) {
-        let app = AXUIElementCreateApplication(window.pid)
-        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        if let element = window.element {
-            AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
-            AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-        }
+        guard let element = window.element ?? axWindowByBruteForce(pid: window.pid, wid: window.id) else { return }
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         NSRunningApplication(processIdentifier: window.pid)?.activate()
+    }
+
+    private static func candidate(_ w: [String: Any]) -> Candidate? {
+        guard (w[kCGWindowLayer as String] as? Int) == 0,
+              let id = w[kCGWindowNumber as String] as? CGWindowID,
+              let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
+              (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let boundsDict = w[kCGWindowBounds as String] as? NSDictionary,
+              let bounds = CGRect(dictionaryRepresentation: boundsDict),
+              bounds.width >= 50, bounds.height >= 50
+        else { return nil }
+        let app = NSRunningApplication(processIdentifier: pid)
+        guard app?.activationPolicy == .regular else { return nil }
+        return Candidate(id: id, pid: pid, app: app, ownerName: w[kCGWindowOwnerName as String] as? String,
+                         bounds: bounds, onScreen: w[kCGWindowIsOnscreen as String] as? Bool ?? false)
     }
 
     private static func axWindows(_ pid: pid_t) -> [CGWindowID: AXUIElement] {

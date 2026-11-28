@@ -9,7 +9,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp Info.plist "$APP/Contents/"
 read -ra extra_flags <<< "${SWIFT_FLAGS:-}"
-swiftc -O ${extra_flags[@]+"${extra_flags[@]}"} -target arm64-apple-macos27 -framework AppKit src/*.swift -o "$APP/Contents/MacOS/Makaltab"
+swiftc -O ${extra_flags[@]+"${extra_flags[@]}"} -target arm64-apple-macos27 -framework AppKit \
+    -F /System/Library/PrivateFrameworks -framework SkyLight src/*.swift -o "$APP/Contents/MacOS/Makaltab"
 
 if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
     codesign --force --sign "$IDENTITY" "$APP"

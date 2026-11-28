@@ -15,7 +15,7 @@ clever is a regression, even when it works.
 - **Simplifications** that delete code without changing behavior.
 
 Everything else is out of scope: settings, preferences, new shortcuts, thumbnails, search, window actions,
-other layouts, app exceptions, other macOS Spaces, gestures, localization, updater frameworks, analytics, and
+other layouts, app exceptions, gestures, localization, updater frameworks, analytics, and
 distribution channels other than building from source. If someone asks for one of these, say that it conflicts
 with this file. Ask the maintainer to confirm before you write code.
 
@@ -46,8 +46,8 @@ with this file. Ask the maintainer to confirm before you write code.
    it, and every user would lose their grant.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
-10. **Keep the Swift code to about 600 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 550 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+10. **Keep the Swift code to about 700 lines in total.** `wc -l src/*.swift` counts them, and the count is
+    about 650 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -57,10 +57,10 @@ with this file. Ask the maintainer to confirm before you write code.
 | `src/main.swift` | Entry point, `--list` and `--restore`, exit handling, permission wait, wiring |
 | `src/Menu.swift` | Menu bar icon: version, update status (`git fetch --tags` in the install checkout, like makaron), Update…, Quit |
 | `src/Hotkey.swift` | Session event tap: ⌘⇥ session start, moves, commit on ⌘ release, cancel |
-| `src/Windows.swift` | Window list (CGWindowList for order, AX for titles and elements) and focusing a window |
+| `src/Windows.swift` | Window list (CGWindowList for order, AX for titles and elements, the WindowServer for other Spaces) and focusing a window |
 | `src/Panel.swift` | Non-activating `NSPanel` with the list, layout and highlight, delayed show |
-| `src/Config.swift` | Every size, delay, and ratio |
-| `src/Private.swift` | `_AXUIElementGetWindow`, `CGSSetSymbolicHotKeyEnabled` |
+| `src/Config.swift` | Every size, delay, and ratio, and `Settings` (the one user setting, `showAllSpaces`, in UserDefaults) |
+| `src/Private.swift` | `_AXUIElementGetWindow`, `CGSSetSymbolicHotKeyEnabled`, the `SLSWindowQuery` calls for other Spaces, and `_AXUIElementCreateWithRemoteToken` for their AX element (linked from `SkyLight.framework`) |
 | `build.sh` | Compile, assemble `build/Makaltab.app`, sign (local certificate if present, else ad-hoc) |
 | `install.sh` | Clone or use a checkout, certificate, build, install to `~/Applications`, LaunchAgent, links |
 | `bin/makaltab-update` | Fetch tags, check out the newest `vX.Y.Z`, re-run `install.sh` |
@@ -90,7 +90,15 @@ Each of these facts cost time to find. Do not "fix" them away.
 - **The AX timeout is global.** `main.swift` sets 0.1 s on the system-wide element, and that timeout covers
   every AX call. A timeout set on one app element does not cover the window elements read from it. A hung app
   could then block a title read for the default 6 s.
-- **The first `Windows.list()` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
+- **Other Spaces come from the WindowServer, not AX.** `kAXWindows` returns windows on the current Space only.
+  Window titles from the WindowServer need Screen Recording, so other-Space rows show the app name. Measured on
+  macOS 27.2.1: a window ordered in on another Space keeps attribute bit `0x2` in `SLSWindowQueryWindows`.
+  Minimized windows, hidden apps, and inactive native tabs clear it. `CGSCopySpacesForWindows` is not enough,
+  because inactive tabs and minimized windows keep their Space. Picking an other-Space window finds its AX element by walking the app's element
+  ids through `_AXUIElementCreateWithRemoteToken` (AltTab's brute force, 250 ms budget, found at element ids
+  42 and 802 in tests), then raises it with AX, and macOS switches Space. Measured: `_SLPSSetFrontProcessWithOptions`
+  alone made the app frontmost but did not switch Space, so it is not used.
+- **The first `Windows.list` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
   `startTap` makes a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild
   silently revokes the permission. The local certificate keeps the signature stable. Verified on macOS 27.2.1.
@@ -152,6 +160,9 @@ The human runs these checks on macOS 27 after granting the permission:
 6. The menu bar menu shows the version and "Up to date". When a newer tag exists, the menu shows "Update to
    vX.Y.Z…" and the icon is a download arrow. After you quit Makaltab, the system ⌘⇥ works again.
 7. With AeroSpace, windows from other workspaces are listed, and picking one switches workspace.
+8. With **Show Windows from All Spaces** on, windows from other Spaces appear after the current Space with the
+   app name as the title. Picking one switches to its Space and that exact window. Minimized windows, inactive
+   tabs, and hidden apps from other Spaces stay out of the list. With the option off, the list is as before.
 
 ## Code style
 

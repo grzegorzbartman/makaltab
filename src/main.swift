@@ -25,9 +25,10 @@ if args.contains("--restore") {
     exit(0)
 }
 if args.contains("--list") {
+    let allSpaces = args.contains("--all-spaces") || Settings.showAllSpaces
     for pass in ["cold", "warm"] {
         let start = Date()
-        let windows = Windows.list()
+        let windows = Windows.list(allSpaces: allSpaces)
         print("\(pass): AX trusted \(AXIsProcessTrusted()), \(windows.count) windows, \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         if pass == "warm" {
             for (i, w) in windows.enumerated() { print("  \(i). [\(w.appName)] \(w.title)") }
@@ -59,7 +60,7 @@ func focusSelected() {
 }
 
 hotkey.onStart = { backwards in
-    windows = Windows.list()
+    windows = Windows.list(allSpaces: Settings.showAllSpaces)
     guard !windows.isEmpty else { return }
     selected = backwards ? windows.count - 1 : min(1, windows.count - 1)
     panel.scheduleShow(windows, selected: selected)

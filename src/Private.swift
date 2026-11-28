@@ -14,3 +14,58 @@ func setSystemCommandTab(enabled: Bool) {
     CGSSetSymbolicHotKeyEnabled(commandTabHotKey, enabled)
     CGSSetSymbolicHotKeyEnabled(commandShiftTabHotKey, enabled)
 }
+
+@_silgen_name("CGSMainConnectionID") private func CGSMainConnectionID() -> Int32
+@_silgen_name("SLSWindowQueryWindows") private func SLSWindowQueryWindows(_ cid: Int32, _ windows: CFArray, _ options: Int32) -> Unmanaged<CFTypeRef>
+@_silgen_name("SLSWindowQueryResultCopyWindows") private func SLSWindowQueryResultCopyWindows(_ query: CFTypeRef) -> Unmanaged<CFTypeRef>
+@_silgen_name("SLSWindowIteratorAdvance") private func SLSWindowIteratorAdvance(_ iterator: CFTypeRef) -> Bool
+@_silgen_name("SLSWindowIteratorGetWindowID") private func SLSWindowIteratorGetWindowID(_ iterator: CFTypeRef) -> CGWindowID
+@_silgen_name("SLSWindowIteratorGetAttributes") private func SLSWindowIteratorGetAttributes(_ iterator: CFTypeRef) -> UInt64
+@_silgen_name("SLSWindowIteratorGetSpaceTypeMask") private func SLSWindowIteratorGetSpaceTypeMask(_ iterator: CFTypeRef) -> UInt64
+
+// Measured on macOS 27.2.1: a window on another Space keeps this attribute bit, while minimized windows,
+// hidden apps and inactive native tabs clear it. The space type bit marks a fullscreen Space.
+private let orderedInAttribute: UInt64 = 0x2
+private let fullscreenSpaceType: UInt64 = 0x20
+
+func windowsOrderedInOnNormalSpaces(_ wids: [CGWindowID]) -> Set<CGWindowID> {
+    guard !wids.isEmpty else { return [] }
+    let query = SLSWindowQueryWindows(CGSMainConnectionID(), wids as CFArray, 0).takeRetainedValue()
+    let iterator = SLSWindowQueryResultCopyWindows(query).takeRetainedValue()
+    var result = Set<CGWindowID>()
+    while SLSWindowIteratorAdvance(iterator) {
+        let orderedIn = SLSWindowIteratorGetAttributes(iterator) & orderedInAttribute != 0
+        let onFullscreenSpace = SLSWindowIteratorGetSpaceTypeMask(iterator) & fullscreenSpaceType != 0
+        if orderedIn && !onFullscreenSpace { result.insert(SLSWindowIteratorGetWindowID(iterator)) }
+    }
+    return result
+}
+
+@_silgen_name("_AXUIElementCreateWithRemoteToken")
+private func _AXUIElementCreateWithRemoteToken(_ token: CFData) -> Unmanaged<AXUIElement>?
+
+// kAXWindows lists current-Space windows only. An other-Space window's element is reachable by walking the
+// app's element ids through a remote token (pid, 0, "coco", id), the way AltTab does it. A window's children
+// report the same window id, so only the AXWindow role counts.
+func axWindowByBruteForce(pid: pid_t, wid: CGWindowID, budget: TimeInterval = 0.25) -> AXUIElement? {
+    var token = Data(count: 20)
+    token.withUnsafeMutableBytes { raw in
+        raw.storeBytes(of: pid, toByteOffset: 0, as: pid_t.self)
+        raw.storeBytes(of: Int32(0x636f636f), toByteOffset: 8, as: Int32.self)
+    }
+    let deadline = Date().addingTimeInterval(budget)
+    var elementId: UInt64 = 0
+    while Date() < deadline {
+        token.withUnsafeMutableBytes { $0.storeBytes(of: elementId, toByteOffset: 12, as: UInt64.self) }
+        elementId += 1
+        guard let element = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue() else { continue }
+        var found: CGWindowID = 0
+        guard _AXUIElementGetWindow(element, &found) == .success, found == wid else { continue }
+        var role: CFTypeRef?
+        if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
+           role as? String == kAXWindowRole {
+            return element
+        }
+    }
+    return nil
+}
