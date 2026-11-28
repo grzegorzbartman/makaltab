@@ -24,7 +24,7 @@ fi
 
 # Piped through curl there is no checkout yet: clone, switch to the latest release, run the checkout's copy.
 here="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
-if [ ! -f "$here/build.sh" ]; then
+if [ ! -f "$here/src/Hotkey.swift" ]; then
     if [ ! -d "$SRC/.git" ]; then
         git clone -q "$REPO_URL" "$SRC"
     fi
@@ -41,6 +41,14 @@ cd "$here"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 pkill -x Makaltab 2>/dev/null || true
 mkdir -p "$(dirname "$APP")"
+# macOS ties the permission to the code signature. When it changes (first install, first build with the
+# local certificate, any ad-hoc build) the old switch in Settings stays "on" but no longer applies.
+# Reset Makaltab's own entry so macOS asks cleanly for this build.
+old_req=$(codesign -dr - "$APP" 2>/dev/null | grep designated || true)
+new_req=$(codesign -dr - build/Makaltab.app 2>/dev/null | grep designated || true)
+if [ "$old_req" != "$new_req" ]; then
+    tccutil reset Accessibility "$LABEL" >/dev/null 2>&1 || true
+fi
 rm -rf "$APP"
 cp -R build/Makaltab.app "$APP"
 
