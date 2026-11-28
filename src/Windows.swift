@@ -25,6 +25,7 @@ enum Windows {
     // hidden (⌘H) and fullscreen windows on other Spaces are not on screen, so they drop out.
     static func list(allSpaces: Bool) -> [WindowInfo] {
         let options: CGWindowListOption = allSpaces ? [.optionAll, .excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
+        noteFrontmostWindow()
         guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let candidates = raw.compactMap(candidate)
         let onOtherSpaces = windowsOrderedInOnNormalSpaces(candidates.filter { !$0.onScreen }.map(\.id))
@@ -52,6 +53,8 @@ enum Windows {
             current.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
                                       icon: c.app?.icon, cgBounds: c.bounds, element: element))
         }
+        current = byRecentUse(current)
+        other = byRecentUse(other)
         guard allSpaces else { return current }
         let desktops = desktopNumbersBySpace()
         let currentDesktop = desktops[activeSpace()]
@@ -62,6 +65,33 @@ enum Windows {
     }
 
     static func warmUp() { _ = list(allSpaces: Settings.showAllSpaces) }
+
+    // Most recently used first. The z-order is not usable for this: activating an app brings all of its windows
+    // forward, so a second window of the same app would land between the current window and the previous one.
+    private static var recentlyUsed: [CGWindowID] = []
+    private static let recentlyUsedLimit = 200
+
+    static func noteUsed(_ wid: CGWindowID) {
+        recentlyUsed.removeAll { $0 == wid }
+        recentlyUsed.insert(wid, at: 0)
+        if recentlyUsed.count > recentlyUsedLimit { recentlyUsed.removeLast() }
+    }
+
+    static func noteFrontmostWindow() {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return }
+        var wid: CGWindowID = 0
+        if _AXUIElementGetWindow(value as! AXUIElement, &wid) == .success { noteUsed(wid) }
+    }
+
+    private static func byRecentUse(_ windows: [WindowInfo]) -> [WindowInfo] {
+        let rank = Dictionary(recentlyUsed.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return windows.enumerated()
+            .sorted { (rank[$0.element.id] ?? .max, $0.offset) < (rank[$1.element.id] ?? .max, $1.offset) }
+            .map(\.element)
+    }
 
     private static var otherSpaceCache: [CGWindowID: AXUIElement] = [:]
     private static var otherSpaceMisses: Set<CGWindowID> = []
@@ -83,6 +113,7 @@ enum Windows {
     }
 
     static func focus(_ window: WindowInfo) {
+        noteUsed(window.id)
         guard let element = window.element ?? axWindowsByBruteForce(pid: window.pid, wids: [window.id])[window.id] else { return }
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)

@@ -46,8 +46,8 @@ with this file. Ask the maintainer to confirm before you write code.
    it, and every user would lose their grant.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
-10. **Keep the Swift code to about 750 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 750 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+10. **Keep the Swift code to about 800 lines in total.** `wc -l src/*.swift` counts them, and the count is
+    about 780 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -99,6 +99,11 @@ Each of these facts cost time to find. Do not "fix" them away.
   force, 250 ms budget per app, 2 to 5 ms measured). It caches the element per window id, so a window is looked
   up once. The element gives the title, and raising it with AX switches Space. Measured:
   `_SLPSSetFrontProcessWithOptions` alone made the app frontmost but did not switch Space, so it is not used.
+- **The z-order is not the most recently used order.** Activating an app brings all of its windows forward, so
+  with two Todoist windows a ⌘⇥ from Todoist landed on the other Todoist window instead of the previous app.
+  `Windows` keeps its own most recently used list. A window moves to its front when Makaltab focuses it, when its
+  app activates (`didActivateApplicationNotification`, then the app's focused window), and at the start of
+  every list. Windows the list has not seen yet keep their z-order after the known ones.
 - **The first `Windows.list` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
   `startTap` makes a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild

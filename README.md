@@ -9,7 +9,7 @@ to switch.
   recording, so there are none.
 - **One setting.** There is no settings window, no updater framework, and no telemetry. The menu bar icon has a
   menu with the version, the update status, **Show Windows from All Spaces**, and **Quit Makaltab**.
-- **Small enough to read.** makaltab is about 750 lines of Swift, counted with `wc -l src/*.swift`. It has no
+- **Small enough to read.** makaltab is about 780 lines of Swift, counted with `wc -l src/*.swift`. It has no
   dependencies and no Xcode project. The installer builds it from source on your Mac.
 
 ## Usage

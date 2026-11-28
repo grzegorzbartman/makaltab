@@ -48,6 +48,8 @@ restoreCommandTabOnAnyExit()
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let menu = Menu()
+NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil,
+                                                  queue: .main) { _ in Windows.noteFrontmostWindow() }
 let hotkey = Hotkey()
 let panel = Panel()
 var windows: [WindowInfo] = []
