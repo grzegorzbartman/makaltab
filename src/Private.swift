@@ -72,7 +72,8 @@ private func _AXUIElementCreateWithRemoteToken(_ token: CFData) -> Unmanaged<AXU
 // kAXWindows lists current-Space windows only. An other-Space window's element is reachable by walking the
 // app's element ids through a remote token (pid, 0, "coco", id), the way AltTab does it. A window's children
 // report the same window id, so only the AXWindow role counts.
-func axWindowByBruteForce(pid: pid_t, wid: CGWindowID, budget: TimeInterval = 0.25) -> AXUIElement? {
+func axWindowsByBruteForce(pid: pid_t, wids: Set<CGWindowID>, budget: TimeInterval = 0.25) -> [CGWindowID: AXUIElement] {
+    var found: [CGWindowID: AXUIElement] = [:]
     var token = Data(count: 20)
     token.withUnsafeMutableBytes { raw in
         raw.storeBytes(of: pid, toByteOffset: 0, as: pid_t.self)
@@ -80,17 +81,17 @@ func axWindowByBruteForce(pid: pid_t, wid: CGWindowID, budget: TimeInterval = 0.
     }
     let deadline = Date().addingTimeInterval(budget)
     var elementId: UInt64 = 0
-    while Date() < deadline {
+    while Date() < deadline && found.count < wids.count {
         token.withUnsafeMutableBytes { $0.storeBytes(of: elementId, toByteOffset: 12, as: UInt64.self) }
         elementId += 1
         guard let element = _AXUIElementCreateWithRemoteToken(token as CFData)?.takeRetainedValue() else { continue }
-        var found: CGWindowID = 0
-        guard _AXUIElementGetWindow(element, &found) == .success, found == wid else { continue }
+        var wid: CGWindowID = 0
+        guard _AXUIElementGetWindow(element, &wid) == .success, wids.contains(wid), found[wid] == nil else { continue }
         var role: CFTypeRef?
         if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
            role as? String == kAXWindowRole {
-            return element
+            found[wid] = element
         }
     }
-    return nil
+    return found
 }

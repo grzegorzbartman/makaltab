@@ -47,7 +47,7 @@ with this file. Ask the maintainer to confirm before you write code.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
 10. **Keep the Swift code to about 750 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 730 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+    about 750 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -91,13 +91,14 @@ Each of these facts cost time to find. Do not "fix" them away.
   every AX call. A timeout set on one app element does not cover the window elements read from it. A hung app
   could then block a title read for the default 6 s.
 - **Other Spaces come from the WindowServer, not AX.** `kAXWindows` returns windows on the current Space only.
-  Window titles from the WindowServer need Screen Recording, so other-Space rows show the app name. Measured on
+  Window titles from the WindowServer need Screen Recording, so titles come from AX too. Measured on
   macOS 27.2.1: a window ordered in on another Space keeps attribute bit `0x2` in `SLSWindowQueryWindows`.
   Minimized windows, hidden apps, and inactive native tabs clear it. `CGSCopySpacesForWindows` is not enough,
-  because inactive tabs and minimized windows keep their Space. Picking an other-Space window finds its AX element by walking the app's element
-  ids through `_AXUIElementCreateWithRemoteToken` (AltTab's brute force, 250 ms budget, found at element ids
-  42 and 802 in tests), then raises it with AX, and macOS switches Space. Measured: `_SLPSSetFrontProcessWithOptions`
-  alone made the app frontmost but did not switch Space, so it is not used.
+  because inactive tabs and minimized windows keep their Space. `Windows.list` finds each other-Space window's
+  AX element by walking the app's element ids through `_AXUIElementCreateWithRemoteToken` (AltTab's brute
+  force, 250 ms budget per app, 2 to 5 ms measured). It caches the element per window id, so a window is looked
+  up once. The element gives the title, and raising it with AX switches Space. Measured:
+  `_SLPSSetFrontProcessWithOptions` alone made the app frontmost but did not switch Space, so it is not used.
 - **The first `Windows.list` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
   `startTap` makes a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild
@@ -161,8 +162,8 @@ The human runs these checks on macOS 27 after granting the permission:
    vX.Y.Z…" and the icon is a download arrow. After you quit Makaltab, the system ⌘⇥ works again.
 7. With AeroSpace, windows from other workspaces are listed, and picking one switches workspace.
 8. With **Show Windows from All Spaces** on, each Desktop gets a divider row with its number (Desktop 1, 2, and
-   so on, in Mission Control order). Windows from other Spaces appear after the current Space with the app name
-   as the title. Selection and clicks skip the divider rows. Picking one switches to its Space and that exact window. Minimized windows, inactive
+   so on, in Mission Control order). Windows from other Spaces appear after the current Space with their real
+   titles. Selection and clicks skip the divider rows. Picking one switches to its Space and that exact window. Minimized windows, inactive
    tabs, and hidden apps from other Spaces stay out of the list. With the option off, the list is as before.
 
 ## Code style

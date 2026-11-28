@@ -31,15 +31,17 @@ enum Windows {
         let trusted = AXIsProcessTrusted()
         var axByPid: [pid_t: [CGWindowID: AXUIElement]] = [:]
         var current: [WindowInfo] = []
-        var other: [WindowInfo] = []
-        for c in candidates {
+        let otherCandidates = candidates.filter { !$0.onScreen && onOtherSpaces.contains($0.id) }
+        let otherElements = trusted ? otherSpaceElements(otherCandidates) : [:]
+        var other = otherCandidates.map { c in
             let appName = c.app?.localizedName ?? c.ownerName ?? "?"
-            if !c.onScreen {
-                guard onOtherSpaces.contains(c.id) else { continue }
-                other.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: appName, icon: c.app?.icon,
-                                        cgBounds: c.bounds, element: nil))
-                continue
-            }
+            let element = otherElements[c.id]
+            let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
+            return WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
+                              icon: c.app?.icon, cgBounds: c.bounds, element: element)
+        }
+        for c in candidates where c.onScreen {
+            let appName = c.app?.localizedName ?? c.ownerName ?? "?"
             let byId = axByPid[c.pid] ?? axWindows(c.pid)
             axByPid[c.pid] = byId
             let element = byId[c.id]
@@ -61,8 +63,27 @@ enum Windows {
 
     static func warmUp() { _ = list(allSpaces: Settings.showAllSpaces) }
 
+    private static var otherSpaceCache: [CGWindowID: AXUIElement] = [:]
+    private static var otherSpaceMisses: Set<CGWindowID> = []
+
+    // The brute-force lookup costs up to its budget per app, so each window is looked up once and remembered
+    // for as long as it stays on another Space.
+    private static func otherSpaceElements(_ candidates: [Candidate]) -> [CGWindowID: AXUIElement] {
+        let wids = Set(candidates.map(\.id))
+        otherSpaceCache = otherSpaceCache.filter { wids.contains($0.key) }
+        otherSpaceMisses.formIntersection(wids)
+        let missing = candidates.filter { otherSpaceCache[$0.id] == nil && !otherSpaceMisses.contains($0.id) }
+        for (pid, group) in Dictionary(grouping: missing, by: \.pid) {
+            let wanted = Set(group.map(\.id))
+            let found = axWindowsByBruteForce(pid: pid, wids: wanted)
+            otherSpaceCache.merge(found) { _, new in new }
+            otherSpaceMisses.formUnion(wanted.subtracting(found.keys))
+        }
+        return otherSpaceCache
+    }
+
     static func focus(_ window: WindowInfo) {
-        guard let element = window.element ?? axWindowByBruteForce(pid: window.pid, wid: window.id) else { return }
+        guard let element = window.element ?? axWindowsByBruteForce(pid: window.pid, wids: [window.id])[window.id] else { return }
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
