@@ -1,40 +1,41 @@
 # makaltab
 
-A minimal window switcher for macOS 27. Hold **⌘**, press **⇥** to walk through your windows, release **⌘** to
-switch. That is the whole app.
+makaltab is a minimal window switcher for macOS 27. Hold ⌘ and press ⇥ to move through your windows. Release ⌘
+to switch.
 
-- **Every window, not just apps.** Four Chrome windows are four rows, each with its own title.
-- **One permission.** Only *Device Control and Data Access* (called Accessibility before macOS 27). No screen
-  recording, no camera, no microphone. That is why there are no thumbnails.
-- **Nothing to configure.** No settings window, no preferences, no updater framework, no telemetry. The menu
-  bar icon shows the version, whether an update is available, and **Quit**.
-- **Small enough to read.** About 550 lines of Swift, no dependencies, no Xcode project. It is built on your Mac
-  from source.
+- **One row per window.** Four Chrome windows are four rows, each with its own title.
+- **One permission.** makaltab needs only **Device Control and Data Access**, which was called Accessibility
+  before macOS 27. It needs no screen recording, camera, or microphone access. Thumbnails would need screen
+  recording, so there are none.
+- **Nothing to configure.** There is no settings window, no preferences, no updater framework, and no
+  telemetry. The menu bar icon has a menu with the version, the update status, and **Quit Makaltab**.
+- **Small enough to read.** makaltab is about 550 lines of Swift, counted with `wc -l src/*.swift`. It has no
+  dependencies and no Xcode project. The installer builds it from source on your Mac.
 
 ## Usage
 
 | Keys | What happens |
 |---|---|
 | hold ⌘, press ⇥ | open the list with the previous window selected |
-| ⇥ / ⇧⇥ while holding ⌘ | next / previous window |
+| ⇥ or ⇧⇥ while holding ⌘ | select the next or previous window |
 | ↑ ↓ ← → while holding ⌘ | move the selection |
 | release ⌘ | switch to the selected window |
 | ↩ or click a row | switch right away |
-| ⎋ | close the list, stay where you are |
+| ⎋ | close the list without switching |
 
-A quick ⌘⇥ (under 100 ms) switches to the previous window without showing the list.
+If you release ⌘ within 100 ms, ⌘⇥ switches to the previous window without showing the list.
 
-The list contains normal, visible windows on the current Space, most recently used first. Minimized windows,
-hidden apps (⌘H), fullscreen windows and apps without windows are left out.
+The list shows normal, visible windows on the current Space, most recently used first. It leaves out minimized
+windows, apps hidden with ⌘H, fullscreen windows, and apps without windows.
 
-It works well with [AeroSpace](https://github.com/nikitabobko/AeroSpace) and
-[Makaron](https://github.com/grzegorzbartman/makaron). All AeroSpace workspaces live on one macOS Space, so every
-window shows up, and switching to a window on another workspace takes you there.
+makaltab works with [AeroSpace](https://github.com/nikitabobko/AeroSpace) and
+[Makaron](https://github.com/grzegorzbartman/makaron). All AeroSpace workspaces are on one macOS Space, so every
+window is in the list. When you pick a window on another workspace, you switch to that workspace.
 
 ## Requirements
 
-- macOS 27 or later on Apple Silicon
-- Command Line Tools for Xcode: `xcode-select --install` (full Xcode works too)
+- macOS 27 or later on Apple Silicon.
+- Command Line Tools for Xcode, installed with `xcode-select --install`. Full Xcode works too.
 
 ## Install
 
@@ -45,30 +46,37 @@ curl -fsSL https://raw.githubusercontent.com/grzegorzbartman/makaltab/main/insta
 The installer does five things:
 
 1. Clones the latest release to `~/.local/share/makaltab`.
-2. Creates a code-signing certificate, **"makaltab local signing"**, in your login keychain (first install only).
+2. On the first install, creates a code-signing certificate named "makaltab local signing" in your login
+   keychain.
 3. Builds `Makaltab.app` from source and signs it with that certificate.
-4. Installs it to `~/Applications` and starts it at login (a LaunchAgent that also restarts it after a crash).
+4. Installs the app to `~/Applications` and adds a LaunchAgent that starts it at login and restarts it after a
+   crash.
 5. Links `makaltab-update` and `makaltab-uninstall` into `~/.local/bin`.
 
-The app is built on your Mac, so Gatekeeper never quarantines it and no Apple notarization is needed.
+The app is built on your Mac, so Gatekeeper never quarantines it and it needs no Apple notarization.
+
+Only one app can own ⌘⇥, so the installer quits AltTab if it is running. Turn off AltTab's **Start at login**
+setting or remove AltTab.
 
 ### Why a local certificate
 
-macOS ties the permission to the app's signature. Without a stable signature, every update would look like a
-new app, and you would have to grant the permission again. The certificate is created on your Mac, never leaves
-it, and only signs Makaltab. On the first build macOS may ask whether `codesign` may use it. Choose
-**Always Allow**.
+macOS ties the permission to the app's signature. Without a stable signature, every update looks like a new app,
+and you have to grant the permission again. The certificate is created on your Mac, never leaves it, and signs
+only Makaltab.
 
-To skip the certificate, install with `MAKALTAB_ADHOC=1`. You will then re-grant the permission after every
+If macOS asks on the first build whether `codesign` may use the certificate, choose **Always Allow**.
+
+To skip the certificate, install with `MAKALTAB_ADHOC=1`. You then grant the permission again after every
 update.
 
 ### Grant the permission
 
-On first launch macOS asks for access. Open **System Settings → Privacy & Security → Device Control and Data
-Access** and turn **Makaltab** on. The app notices within two seconds, so there is no need to restart it.
+On first launch, macOS asks for access.
 
-If AltTab is running, the installer quits it, because only one app can own ⌘⇥. Turn off AltTab's "Start at
-login" or remove it.
+1. Open **System Settings → Privacy & Security → Device Control and Data Access**.
+2. Turn on **Makaltab**.
+
+The app notices the change within two seconds. You do not need to restart it.
 
 ## Update
 
@@ -76,12 +84,15 @@ login" or remove it.
 makaltab-update
 ```
 
-The menu bar icon turns into a download arrow when a newer release exists, and **Update to vX.Y.Z…** in its menu
-runs `makaltab-update` in Terminal. To check, Makaltab runs `git fetch --tags` in `~/.local/share/makaltab` at
-launch, every 6 hours, after wake and when you open the menu. That is its only network access.
+`makaltab-update` fetches tags, checks out the newest `vX.Y.Z` release, rebuilds, reinstalls, and restarts the
+app. If you already have the latest release, it says so and does nothing. With the local certificate, the
+permission stays granted.
 
-`makaltab-update` fetches tags, checks out the newest `vX.Y.Z` release, rebuilds, reinstalls and restarts. If you are already
-on the latest release, it says so and does nothing. Thanks to the local certificate the permission stays granted.
+When a newer release exists, the menu bar icon changes to a download arrow. Choose **Update to vX.Y.Z…** in its
+menu to run `makaltab-update` in Terminal.
+
+To check for a release, Makaltab runs `git fetch --tags` in `~/.local/share/makaltab` at launch, every 6 hours,
+after wake, and when you open the menu. That check is its only network access.
 
 ## Uninstall
 
@@ -89,18 +100,22 @@ on the latest release, it says so and does nothing. Thanks to the local certific
 makaltab-uninstall
 ```
 
-It stops the app, turns the system ⌘⇥ back on, and removes the app, the LaunchAgent, the source checkout and the
-two commands. Two leftovers are yours to remove if you want: the Makaltab entry in Device Control and Data
-Access, and the "makaltab local signing" certificate in Keychain Access.
+`makaltab-uninstall` stops the app and turns the system ⌘⇥ back on. It removes the app, the LaunchAgent, the
+source checkout, and the two commands.
+
+It leaves two items, which you can remove by hand if you want:
+
+- The Makaltab entry in **Device Control and Data Access**.
+- The "makaltab local signing" certificate in **Keychain Access**.
 
 ## Troubleshooting
 
-**⌘⇥ does nothing, or shows the system app switcher.** Makaltab is not running or has no permission. Check
-the menu bar icon and the permission switch. The log is in `~/Library/Logs/Makaltab.log`. "waiting for
-Accessibility permission" means the permission is still missing.
+**⌘⇥ does nothing, or shows the system app switcher.** Makaltab is not running or has no permission. Check the
+menu bar icon and the permission switch. The log is in `~/Library/Logs/Makaltab.log`. If the log says "waiting
+for Accessibility permission", the permission is still missing.
 
 **The switch is on, but the log keeps waiting for permission.** The switch belongs to an older build with a
-different signature. Reset it and start Makaltab again:
+different signature. Reset the permission and start Makaltab again:
 
 ```bash
 tccutil reset Accessibility io.github.grzegorzbartman.makaltab
@@ -108,14 +123,14 @@ launchctl kickstart -k gui/$(id -u)/io.github.grzegorzbartman.makaltab
 ```
 
 **The system ⌘⇥ no longer works after Makaltab crashed or was removed by hand.** Makaltab turns the system
-shortcut off while it runs and back on when it quits. If it could not, turn it back on:
+shortcut off while it runs and turns it back on when it quits. If Makaltab could not turn it back on, run:
 
 ```bash
 ~/Applications/Makaltab.app/Contents/MacOS/Makaltab --restore
 ```
 
-**A window is missing from the list.** Only windows on the current macOS Space are listed, and minimized,
-hidden and fullscreen windows are left out on purpose. To see what Makaltab sees:
+**A window is missing from the list.** Makaltab lists only windows on the current macOS Space. It leaves out
+minimized, hidden, and fullscreen windows on purpose. To see the windows that Makaltab sees, run:
 
 ```bash
 ~/Applications/Makaltab.app/Contents/MacOS/Makaltab --list
@@ -130,17 +145,18 @@ cd makaltab
 ./install.sh                  # install this checkout as it is
 ```
 
-See [AGENTS.md](AGENTS.md) for the code layout and the rules for changes.
+For the code layout and the rules for changes, read [AGENTS.md](AGENTS.md).
 
 ## Not planned
 
-Thumbnails, settings, other shortcuts, search, window actions (close, minimize, quit), other layouts, app
-exceptions, windows from other macOS Spaces, trackpad gestures, translations, a Homebrew cask or an App Store
-version. **Every new option is a reason to say no.** Bug fixes and macOS compatibility are welcome. If you need
-more, [AltTab](https://github.com/lwouis/alt-tab-macos) does all of it very well.
+These features are not planned: thumbnails, settings, other shortcuts, search, window actions (close, minimize,
+quit), other layouts, app exceptions, windows from other macOS Spaces, trackpad gestures, translations, a
+Homebrew cask, and an App Store version. A new option is a reason to decline a change. Bug fixes and macOS
+compatibility work are welcome. If you need more, [AltTab](https://github.com/lwouis/alt-tab-macos) has all of
+these features.
 
 ## Credits and license
 
-Inspired by [AltTab](https://github.com/lwouis/alt-tab-macos) by lwouis and contributors. makaltab reuses its
-sizing values and private API declarations, so it is released under the same license,
+makaltab is inspired by [AltTab](https://github.com/lwouis/alt-tab-macos) by lwouis and contributors. makaltab
+reuses AltTab's sizing values and private API declarations, so makaltab is released under the same license,
 [GPL-3.0](LICENSE).

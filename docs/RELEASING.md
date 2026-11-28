@@ -1,33 +1,40 @@
 # Releasing makaltab
 
-Releases are git tags (`vX.Y.Z`). There are no binary artifacts: the installer and `makaltab-update` build from
-the latest tag on the user's Mac.
+A release is a git tag named `vX.Y.Z`. There are no binary artifacts. The installer and `makaltab-update`
+build the latest tag on the user's Mac.
 
-## Before tagging
+## Prepare `main`
 
-- CI is green on `main`.
-- Bump `CFBundleShortVersionString` in `Info.plist` to the new version, on `main`.
-- Never change `CFBundleIdentifier`: macOS would drop every user's permission grant.
+Never change `CFBundleIdentifier`. If it changes, macOS drops every user's permission grant.
 
-## Semver
+1. Check that CI is green on `main`.
+2. On `main`, bump `CFBundleShortVersionString` in `Info.plist` to the new version.
 
-- **patch**: bug fixes and macOS compatibility.
-- **minor**: a rare change in behavior.
-- **major**: probably never.
+## Choose the version number
+
+Pick the part of the semver number to bump:
+
+| Part | When to bump it |
+|---|---|
+| patch | Bug fixes and macOS compatibility |
+| minor | A rare change in behavior |
+| major | Probably never |
 
 ## Cut the release
 
+Create the tag and the GitHub release from `main`:
+
 ```bash
-gh release create v0.1.0 --target main --generate-notes
+gh release create vX.Y.Z --target main --generate-notes
 ```
 
-## Verify
+## Verify the release
 
-On an installed Mac:
+On a Mac with makaltab installed, run `makaltab-update` twice:
 
 ```bash
 makaltab-update   # reports the new tag, rebuilds, restarts
 makaltab-update   # "Already up to date"
 ```
 
-Then check that the permission is still granted (no prompt) and that ⌘⇥ works.
+Check that the permission is still granted with no new prompt, and that ⌘⇥ works.
