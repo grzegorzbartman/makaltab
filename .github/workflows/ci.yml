@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: shellcheck
+        run: shellcheck --severity=warning build.sh install.sh uninstall.sh bin/makaltab-update scripts/*.sh
+      - name: Permissions guard
+        run: scripts/check-permissions.sh
+
+  build:
+    # Needs Xcode with the macOS 27 SDK. If this image lacks it, pin a newer macos-* image.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: SDK version
+        run: xcrun --show-sdk-version
+      - name: Build (ad-hoc signed, warnings are errors)
+        run: SWIFT_FLAGS=-warnings-as-errors ./build.sh
+      - name: Smoke test
+        run: build/Makaltab.app/Contents/MacOS/Makaltab --list

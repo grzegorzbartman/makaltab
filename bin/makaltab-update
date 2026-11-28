@@ -1,0 +1,17 @@
+#!/bin/bash
+# Update makaltab to the latest release tag and reinstall it.
+set -euo pipefail
+
+SRC="$HOME/.local/share/makaltab"
+[ -d "$SRC/.git" ] || { echo "makaltab is not installed in $SRC" >&2; exit 1; }
+cd "$SRC"
+
+git fetch -q --tags
+latest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+current=$(git describe --tags --exact-match 2>/dev/null || echo none)
+if [ -z "$latest" ]; then echo "No release yet."; exit 0; fi
+if [ "$latest" = "$current" ]; then echo "Already up to date ($current)."; exit 0; fi
+
+echo "Updating $current -> $latest"
+git checkout -q "$latest"
+exec ./install.sh
