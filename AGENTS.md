@@ -83,9 +83,18 @@ Each of these cost time to find. Do not "fix" them away.
   a title read for the 6 s default.
 - **The first `Windows.list()` costs about 350 ms**, later calls 2 to 20 ms. `startTap` does a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild
-  silently revokes the permission. The switch in Settings stays on, but it belongs to the old build. Fix:
-  `tccutil reset Accessibility io.github.grzegorzbartman.makaltab`, relaunch, grant again. `install.sh` does
-  this automatically when the signature changes. The local certificate keeps the signature stable.
+  silently revokes the permission. The local certificate keeps the signature stable. Verified on macOS 27.2.1:
+  with the certificate, a rebuild and reinstall went straight to "ready", with no new prompt.
+- **A stale permission entry looks granted but is not.** After any signature change (an ad-hoc rebuild, or the
+  first install with the certificate after running ad-hoc builds from `build/`), *Device Control and Data
+  Access* still shows Makaltab switched on. That entry belongs to the old signature. The new build gets no
+  permission, and macOS does **not** prompt again because it thinks the app is already listed. The symptom is a
+  log that keeps saying "waiting for Accessibility permission" while the switch is on. Toggling the switch does
+  not help. Fix: `tccutil reset Accessibility io.github.grzegorzbartman.makaltab`, then
+  `launchctl kickstart -k gui/$(id -u)/io.github.grzegorzbartman.makaltab` (or relaunch the app). macOS then
+  prompts fresh, and the human grants it once. `install.sh` resets automatically only when it sees the old
+  `~/Applications/Makaltab.app` with a different signature. It cannot see builds run from `build/`, so after
+  development runs the human may still need this reset. Ask before running `tccutil`.
 - **The panel must not activate the app.** It is a `.nonactivatingPanel` at `.popUpMenu` level, so the window
   the user came from keeps focus until ⌘ is released, and AeroSpace does not tile it.
 - **macOS 27.3 splits *Device Control and Data Access*** into *System & App Protection Override* and
