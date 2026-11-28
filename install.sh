@@ -22,9 +22,11 @@ if ! command -v swiftc >/dev/null; then
     exit 1
 fi
 
-# Piped through curl there is no checkout yet: clone, switch to the latest release, run the checkout's copy.
-here="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
-if [ ! -f "$here/src/Hotkey.swift" ]; then
+# Piped through curl there is no script file (BASH_SOURCE is empty) and no checkout yet: clone, switch to the
+# latest release, run the checkout's copy. Never fall back to the current directory, even if it is a checkout.
+here=""
+if [ -n "${BASH_SOURCE[0]:-}" ]; then here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; fi
+if [ -z "$here" ] || [ ! -f "$here/src/Hotkey.swift" ]; then
     if [ ! -d "$SRC/.git" ]; then
         git clone -q "$REPO_URL" "$SRC"
     fi
