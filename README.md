@@ -3,6 +3,10 @@
 makaltab is a minimal window switcher for macOS 27. Hold ⌘ and press ⇥ to move through your windows. Release ⌘
 to switch.
 
+![The makaltab switcher with windows grouped under Desktop 1 and Desktop 2, the second row selected](docs/images/makaltab-switcher.png)
+
+*Illustration with sample windows. The real panel uses smaller text and icons.*
+
 - **One row per window.** Four Chrome windows are four rows, each with its own title.
 - **One permission.** makaltab needs only **Device Control and Data Access**, which was called Accessibility
   before macOS 27. It needs no screen recording, camera, or microphone access. Thumbnails would need screen
