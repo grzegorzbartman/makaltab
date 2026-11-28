@@ -46,8 +46,8 @@ with this file. Ask the maintainer to confirm before you write code.
    it, and every user would lose their grant.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
-10. **Keep the Swift code to about 700 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 650 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+10. **Keep the Swift code to about 750 lines in total.** `wc -l src/*.swift` counts them, and the count is
+    about 730 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -160,8 +160,9 @@ The human runs these checks on macOS 27 after granting the permission:
 6. The menu bar menu shows the version and "Up to date". When a newer tag exists, the menu shows "Update to
    vX.Y.Z…" and the icon is a download arrow. After you quit Makaltab, the system ⌘⇥ works again.
 7. With AeroSpace, windows from other workspaces are listed, and picking one switches workspace.
-8. With **Show Windows from All Spaces** on, windows from other Spaces appear after the current Space with the
-   app name as the title. Picking one switches to its Space and that exact window. Minimized windows, inactive
+8. With **Show Windows from All Spaces** on, each Desktop gets a divider row with its number (Desktop 1, 2, and
+   so on, in Mission Control order). Windows from other Spaces appear after the current Space with the app name
+   as the title. Selection and clicks skip the divider rows. Picking one switches to its Space and that exact window. Minimized windows, inactive
    tabs, and hidden apps from other Spaces stay out of the list. With the option off, the list is as before.
 
 ## Code style

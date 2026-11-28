@@ -23,6 +23,31 @@ func setSystemCommandTab(enabled: Bool) {
 @_silgen_name("SLSWindowIteratorGetAttributes") private func SLSWindowIteratorGetAttributes(_ iterator: CFTypeRef) -> UInt64
 @_silgen_name("SLSWindowIteratorGetSpaceTypeMask") private func SLSWindowIteratorGetSpaceTypeMask(_ iterator: CFTypeRef) -> UInt64
 
+@_silgen_name("CGSGetActiveSpace") private func CGSGetActiveSpace(_ cid: Int32) -> Int
+@_silgen_name("CGSCopySpacesForWindows") private func CGSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> CFArray?
+@_silgen_name("CGSCopyManagedDisplaySpaces") private func CGSCopyManagedDisplaySpaces(_ cid: Int32) -> CFArray?
+
+private let allSpacesMask: Int32 = 7
+private let userDesktopType = 0
+
+// Mission Control numbers user desktops per display in the order CGSCopyManagedDisplaySpaces lists them.
+func desktopNumbersBySpace() -> [Int: Int] {
+    var numbers: [Int: Int] = [:]
+    for display in CGSCopyManagedDisplaySpaces(CGSMainConnectionID()) as? [[String: Any]] ?? [] {
+        let desktops = (display["Spaces"] as? [[String: Any]] ?? []).filter { $0["type"] as? Int == userDesktopType }
+        for (index, desktop) in desktops.enumerated() {
+            if let space = desktop["ManagedSpaceID"] as? Int { numbers[space] = index + 1 }
+        }
+    }
+    return numbers
+}
+
+func activeSpace() -> Int { CGSGetActiveSpace(CGSMainConnectionID()) }
+
+func space(of wid: CGWindowID) -> Int? {
+    (CGSCopySpacesForWindows(CGSMainConnectionID(), allSpacesMask, [wid] as CFArray) as? [Int])?.first
+}
+
 // Measured on macOS 27.2.1: a window on another Space keeps this attribute bit, while minimized windows,
 // hidden apps and inactive native tabs clear it. The space type bit marks a fullscreen Space.
 private let orderedInAttribute: UInt64 = 0x2

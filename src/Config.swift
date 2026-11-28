@@ -9,6 +9,8 @@ enum Config {
     static let panelCornerRadius: CGFloat = 23
     static let rowCornerRadius: CGFloat = 10
     static let iconTitleSpacing: CGFloat = 5
+    static let headerHeight: CGFloat = 24
+    static let headerFontSize: CGFloat = 11
     static let highlightBorder: CGFloat = 2
     static let highlightAlpha: CGFloat = 0.2
     static let readableWidthMillimeters: CGFloat = 600

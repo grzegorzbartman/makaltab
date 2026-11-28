@@ -31,7 +31,7 @@ if args.contains("--list") {
         let windows = Windows.list(allSpaces: allSpaces)
         print("\(pass): AX trusted \(AXIsProcessTrusted()), \(windows.count) windows, \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         if pass == "warm" {
-            for (i, w) in windows.enumerated() { print("  \(i). [\(w.appName)] \(w.title)") }
+            for (i, w) in windows.enumerated() { print("  \(i). \(w.desktop.map { "Desktop \($0) " } ?? "")[\(w.appName)] \(w.title)") }
         }
     }
     exit(0)

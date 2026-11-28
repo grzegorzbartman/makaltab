@@ -8,6 +8,7 @@ struct WindowInfo {
     let icon: NSImage?
     let cgBounds: CGRect
     let element: AXUIElement?
+    var desktop: Int? = nil
 }
 
 enum Windows {
@@ -49,7 +50,13 @@ enum Windows {
             current.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
                                       icon: c.app?.icon, cgBounds: c.bounds, element: element))
         }
-        return current + other
+        guard allSpaces else { return current }
+        let desktops = desktopNumbersBySpace()
+        let currentDesktop = desktops[activeSpace()]
+        for i in current.indices { current[i].desktop = currentDesktop }
+        for i in other.indices { other[i].desktop = space(of: other[i].id).flatMap { desktops[$0] } }
+        let byDesktop = other.enumerated().sorted { ($0.element.desktop ?? .max, $0.offset) < ($1.element.desktop ?? .max, $1.offset) }
+        return current + byDesktop.map(\.element)
     }
 
     static func warmUp() { _ = list(allSpaces: Settings.showAllSpaces) }
