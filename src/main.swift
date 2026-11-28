@@ -18,6 +18,10 @@ func log(_ message: String) {
     }
 }
 
+// A hung app must not freeze the switcher. Set on the system-wide element, the timeout applies to every AX
+// call (apps and their windows); the default is 6 s.
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.1)
+
 let args = CommandLine.arguments
 if args.contains("--restore") {
     setSystemCommandTab(enabled: true)
@@ -45,17 +49,8 @@ for sig in [SIGTERM, SIGINT, SIGHUP] {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
-// Menu bar icon: its only job is a way to quit. Quitting exits normally, so atexit gives ⌘⇥ back.
-let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-statusItem.button?.image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: "Makaltab")
-statusItem.menu = {
-    let menu = NSMenu()
-    let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
-    menu.addItem(withTitle: "Makaltab \(version)", action: nil, keyEquivalent: "").isEnabled = false
-    menu.addItem(.separator())
-    menu.addItem(withTitle: "Quit Makaltab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-    return menu
-}()
+// Menu bar icon with version, update status and Quit. Quitting exits normally, so atexit gives ⌘⇥ back.
+let menu = Menu()
 
 let hotkey = Hotkey()
 let panel = Panel()

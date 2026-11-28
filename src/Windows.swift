@@ -57,7 +57,6 @@ enum Windows {
 
     private static func axWindows(_ pid: pid_t) -> [CGWindowID: AXUIElement] {
         let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.1) // a hung app must not freeze the switcher
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
               let elements = value as? [AXUIElement] else { return [:] }
