@@ -70,6 +70,10 @@ enum Windows {
     // forward, so a second window of the same app would land between the current window and the previous one.
     private static var recentlyUsed: [CGWindowID] = []
     private static let recentlyUsedLimit = 200
+    private static var focusedWindow: CGWindowID?
+    private static var recentRank: [CGWindowID: Int] {
+        Dictionary(recentlyUsed.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    }
 
     static func noteUsed(_ wid: CGWindowID) {
         recentlyUsed.removeAll { $0 == wid }
@@ -78,16 +82,28 @@ enum Windows {
     }
 
     static func noteFrontmostWindow() {
+        focusedWindow = nil
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return }
         var wid: CGWindowID = 0
-        if _AXUIElementGetWindow(value as! AXUIElement, &wid) == .success { noteUsed(wid) }
+        guard _AXUIElementGetWindow(value as! AXUIElement, &wid) == .success else { return }
+        focusedWindow = wid
+        noteUsed(wid)
+    }
+
+    // The list is grouped by Desktop, so the window used before the current one can sit in a later group.
+    // A quick ⌘⇥ must still land on it.
+    static func previousWindowIndex(in windows: [WindowInfo]) -> Int? {
+        let rank = recentRank
+        return windows.indices
+            .filter { windows[$0].id != focusedWindow }
+            .min { (rank[windows[$0].id] ?? .max, $0) < (rank[windows[$1].id] ?? .max, $1) }
     }
 
     private static func byRecentUse(_ windows: [WindowInfo]) -> [WindowInfo] {
-        let rank = Dictionary(recentlyUsed.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let rank = recentRank
         return windows.enumerated()
             .sorted { (rank[$0.element.id] ?? .max, $0.offset) < (rank[$1.element.id] ?? .max, $1.offset) }
             .map(\.element)

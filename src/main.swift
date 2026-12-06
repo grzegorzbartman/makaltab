@@ -64,7 +64,7 @@ func focusSelected() {
 hotkey.onStart = { backwards in
     windows = Windows.list(allSpaces: Settings.showAllSpaces)
     guard !windows.isEmpty else { return }
-    selected = backwards ? windows.count - 1 : min(1, windows.count - 1)
+    selected = backwards ? windows.count - 1 : Windows.previousWindowIndex(in: windows) ?? 0
     panel.scheduleShow(windows, selected: selected)
 }
 hotkey.onMove = { delta in

@@ -47,7 +47,7 @@ with this file. Ask the maintainer to confirm before you write code.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
 10. **Keep the Swift code to about 800 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 780 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+    about 800 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -103,7 +103,10 @@ Each of these facts cost time to find. Do not "fix" them away.
   with two Todoist windows a ⌘⇥ from Todoist landed on the other Todoist window instead of the previous app.
   `Windows` keeps its own most recently used list. A window moves to its front when Makaltab focuses it, when its
   app activates (`didActivateApplicationNotification`, then the app's focused window), and at the start of
-  every list. Windows the list has not seen yet keep their z-order after the known ones.
+  every list. Windows the list has not seen yet keep their z-order after the known ones. With all Spaces on,
+  the list is grouped by Desktop, so the window used before the current one can sit in a later group. The
+  first selection is therefore `Windows.previousWindowIndex`, the most recently used window other than the
+  focused one, not the second row.
 - **The first `Windows.list` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
   `startTap` makes a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild
@@ -158,7 +161,8 @@ that build's permission.
 The human runs these checks on macOS 27 after granting the permission:
 
 1. ⌘⇥ shows the list after about 100 ms, and the system app switcher does not appear.
-2. A quick ⌘⇥ switches to the previous window with no list.
+2. A quick ⌘⇥ switches to the previous window with no list, also when that window is on another Desktop and
+   **Show Windows from All Spaces** is on.
 3. ⇥, ⇧⇥, and the arrow keys move the selection. Releasing ⌘ focuses exactly that window, including one of
    two windows of the same app.
 4. ⎋ closes the list without switching. ↩ and a click switch right away.
