@@ -34,7 +34,7 @@ enum Windows {
         var current: [WindowInfo] = []
         let otherCandidates = candidates.filter { !$0.onScreen && onOtherSpaces.contains($0.id) }
         let otherElements = trusted ? otherSpaceElements(otherCandidates) : [:]
-        var other = otherCandidates.map { c in
+        let other = otherCandidates.map { c in
             let appName = c.app?.localizedName ?? c.ownerName ?? "?"
             let element = otherElements[c.id]
             let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
@@ -53,15 +53,11 @@ enum Windows {
             current.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
                                       icon: c.app?.icon, cgBounds: c.bounds, element: element))
         }
-        current = byRecentUse(current)
-        other = byRecentUse(other)
-        guard allSpaces else { return current }
+        guard allSpaces else { return byRecentUse(current) }
         let desktops = desktopNumbersBySpace()
-        let currentDesktop = desktops[activeSpace()]
-        for i in current.indices { current[i].desktop = currentDesktop }
-        for i in other.indices { other[i].desktop = space(of: other[i].id).flatMap { desktops[$0] } }
-        let byDesktop = other.enumerated().sorted { ($0.element.desktop ?? .max, $0.offset) < ($1.element.desktop ?? .max, $1.offset) }
-        return current + byDesktop.map(\.element)
+        var all = byRecentUse(current + other)
+        for i in all.indices { all[i].desktop = space(of: all[i].id).flatMap { desktops[$0] } }
+        return all
     }
 
     static func warmUp() { _ = list(allSpaces: Settings.showAllSpaces) }
@@ -93,8 +89,8 @@ enum Windows {
         noteUsed(wid)
     }
 
-    // The list is grouped by Desktop, so the window used before the current one can sit in a later group.
-    // A quick ⌘⇥ must still land on it.
+    // A quick ⌘⇥ must land on the window used before the focused one, even when the focused window is not listed
+    // first (it can be missing from the list, or recent-use data can be incomplete right after launch).
     static func previousWindowIndex(in windows: [WindowInfo]) -> Int? {
         let rank = recentRank
         return windows.indices

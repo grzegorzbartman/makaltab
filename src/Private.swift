@@ -23,7 +23,6 @@ func setSystemCommandTab(enabled: Bool) {
 @_silgen_name("SLSWindowIteratorGetAttributes") private func SLSWindowIteratorGetAttributes(_ iterator: CFTypeRef) -> UInt64
 @_silgen_name("SLSWindowIteratorGetSpaceTypeMask") private func SLSWindowIteratorGetSpaceTypeMask(_ iterator: CFTypeRef) -> UInt64
 
-@_silgen_name("CGSGetActiveSpace") private func CGSGetActiveSpace(_ cid: Int32) -> Int
 @_silgen_name("CGSCopySpacesForWindows") private func CGSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> CFArray?
 @_silgen_name("CGSCopyManagedDisplaySpaces") private func CGSCopyManagedDisplaySpaces(_ cid: Int32) -> CFArray?
 
@@ -41,8 +40,6 @@ func desktopNumbersBySpace() -> [Int: Int] {
     }
     return numbers
 }
-
-func activeSpace() -> Int { CGSGetActiveSpace(CGSMainConnectionID()) }
 
 func space(of wid: CGWindowID) -> Int? {
     (CGSCopySpacesForWindows(CGSMainConnectionID(), allSpacesMask, [wid] as CFArray) as? [Int])?.first

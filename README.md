@@ -13,7 +13,7 @@ to switch.
   recording, so there are none.
 - **One setting.** There is no settings window, no updater framework, and no telemetry. The menu bar icon has a
   menu with the version, the update status, **Show Windows from All Spaces**, and **Quit Makaltab**.
-- **Small enough to read.** makaltab is about 780 lines of Swift, counted with `wc -l src/*.swift`. It has no
+- **Small enough to read.** makaltab is about 770 lines of Swift, counted with `wc -l src/*.swift`. It has no
   dependencies and no Xcode project. The installer builds it from source on your Mac.
 
 ## Usage
@@ -33,9 +33,9 @@ The list shows normal, visible windows on the current Space, most recently used 
 windows, apps hidden with ⌘H, fullscreen windows, and apps without windows.
 
 To also list windows from your other Spaces, turn on **Show Windows from All Spaces** in the menu bar menu. It
-is off by default. Windows from other Spaces come after the current Space, grouped under a divider that names
-the Desktop, such as **Desktop 2**. Each row shows the window title, such as the page in Safari. When you pick
-one, macOS switches to its Space.
+is off by default. Windows from all Spaces then share one list, most recently used first, and each row shows
+its Desktop number in a small badge on the right. Each row shows the window title, such as the page in Safari.
+When you pick a window on another Space, macOS switches to that Space.
 
 makaltab works with [AeroSpace](https://github.com/nikitabobko/AeroSpace) and
 [Makaron](https://github.com/grzegorzbartman/makaron). All AeroSpace workspaces are on one macOS Space, so every

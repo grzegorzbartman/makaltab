@@ -47,7 +47,7 @@ with this file. Ask the maintainer to confirm before you write code.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
 10. **Keep the Swift code to about 800 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 800 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+    about 770 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -58,7 +58,7 @@ with this file. Ask the maintainer to confirm before you write code.
 | `src/Menu.swift` | Menu bar icon: version, update status (`git fetch --tags` in the install checkout, like makaron), Update…, Quit |
 | `src/Hotkey.swift` | Session event tap: ⌘⇥ session start, moves, commit on ⌘ release, cancel |
 | `src/Windows.swift` | Window list (CGWindowList for order, AX for titles and elements, the WindowServer for other Spaces) and focusing a window |
-| `src/Panel.swift` | Non-activating `NSPanel` with the list, layout and highlight, delayed show |
+| `src/Panel.swift` | Non-activating `NSPanel` with the list, layout, highlight, Desktop badges, delayed show |
 | `src/Config.swift` | Every size, delay, and ratio, and `Settings` (the one user setting, `showAllSpaces`, in UserDefaults) |
 | `src/Private.swift` | `_AXUIElementGetWindow`, `CGSSetSymbolicHotKeyEnabled`, the `SLSWindowQuery` calls for other Spaces, and `_AXUIElementCreateWithRemoteToken` for their AX element (linked from `SkyLight.framework`) |
 | `build.sh` | Compile, assemble `build/Makaltab.app`, sign (local certificate if present, else ad-hoc) |
@@ -104,9 +104,10 @@ Each of these facts cost time to find. Do not "fix" them away.
   `Windows` keeps its own most recently used list. A window moves to its front when Makaltab focuses it, when its
   app activates (`didActivateApplicationNotification`, then the app's focused window), and at the start of
   every list. Windows the list has not seen yet keep their z-order after the known ones. With all Spaces on,
-  the list is grouped by Desktop, so the window used before the current one can sit in a later group. The
-  first selection is therefore `Windows.previousWindowIndex`, the most recently used window other than the
-  focused one, not the second row.
+  windows from every Space share one most recently used list. Desktop sections were tried in v0.2.0 and
+  dropped in v0.2.3: they put the current Desktop first, so a quick ⌘⇥ could not go back to a window on another
+  Desktop. The first selection is `Windows.previousWindowIndex`, the most recently used window other than the
+  focused one.
 - **The first `Windows.list` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
   `startTap` makes a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild
@@ -170,10 +171,11 @@ The human runs these checks on macOS 27 after granting the permission:
 6. The menu bar menu shows the version and "Up to date". When a newer tag exists, the menu shows "Update to
    vX.Y.Z…" and the icon is a download arrow. After you quit Makaltab, the system ⌘⇥ works again.
 7. With AeroSpace, windows from other workspaces are listed, and picking one switches workspace.
-8. With **Show Windows from All Spaces** on, each Desktop gets a divider row with its number (Desktop 1, 2, and
-   so on, in Mission Control order). Windows from other Spaces appear after the current Space with their real
-   titles. Selection and clicks skip the divider rows. Picking one switches to its Space and that exact window. Minimized windows, inactive
-   tabs, and hidden apps from other Spaces stay out of the list. With the option off, the list is as before.
+8. With **Show Windows from All Spaces** on, windows from all Desktops share one list, most recently used
+   first. Each row has a small badge with its Desktop number (Mission Control order) on the right, shown only
+   when the list spans more than one Desktop. Other-Space windows have their real titles. Picking one switches
+   to its Space and that exact window. Minimized windows, inactive tabs, and hidden apps from other Spaces stay
+   out of the list. With the option off, the list is as before.
 
 ## Code style
 
