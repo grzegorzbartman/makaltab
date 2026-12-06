@@ -4,7 +4,7 @@
 set -euo pipefail
 
 NAME="makaltab local signing"
-if security find-identity -p codesigning | grep -q "\"$NAME\""; then
+if grep -q "\"$NAME\"" <<< "$(security find-identity -p codesigning)"; then
     exit 0
 fi
 
