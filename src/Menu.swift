@@ -15,7 +15,6 @@ final class Menu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let versionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let updateItem = NSMenuItem(title: "", action: #selector(runUpdateInTerminal), keyEquivalent: "")
-    private let allSpacesItem = NSMenuItem(title: "Show Windows from All Spaces", action: #selector(toggleAllSpaces), keyEquivalent: "")
     private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     private static let checkout = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/share/makaltab")
     private var status = Status.checking
@@ -31,9 +30,13 @@ final class Menu: NSObject, NSMenuDelegate {
         menu.addItem(versionItem)
         menu.addItem(updateItem)
         menu.addItem(.separator())
-        allSpacesItem.target = self
-        allSpacesItem.state = Settings.showAllSpaces ? .on : .off
-        menu.addItem(allSpacesItem)
+        for setting in Setting.allCases {
+            let toggle = NSMenuItem(title: setting.title, action: #selector(toggleSetting(_:)), keyEquivalent: "")
+            toggle.target = self
+            toggle.representedObject = setting.rawValue
+            toggle.state = setting.isOn ? .on : .off
+            menu.addItem(toggle)
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Makaltab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -99,9 +102,10 @@ final class Menu: NSObject, NSMenuDelegate {
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    @objc private func toggleAllSpaces() {
-        Settings.showAllSpaces.toggle()
-        allSpacesItem.state = Settings.showAllSpaces ? .on : .off
+    @objc private func toggleSetting(_ toggle: NSMenuItem) {
+        guard let setting = (toggle.representedObject as? String).flatMap(Setting.init(rawValue:)) else { return }
+        setting.isOn.toggle()
+        toggle.state = setting.isOn ? .on : .off
     }
 
     @objc private func runUpdateInTerminal() {

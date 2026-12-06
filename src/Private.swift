@@ -21,6 +21,7 @@ func setSystemCommandTab(enabled: Bool) {
 @_silgen_name("SLSWindowIteratorAdvance") private func SLSWindowIteratorAdvance(_ iterator: CFTypeRef) -> Bool
 @_silgen_name("SLSWindowIteratorGetWindowID") private func SLSWindowIteratorGetWindowID(_ iterator: CFTypeRef) -> CGWindowID
 @_silgen_name("SLSWindowIteratorGetAttributes") private func SLSWindowIteratorGetAttributes(_ iterator: CFTypeRef) -> UInt64
+@_silgen_name("SLSWindowIteratorGetTags") private func SLSWindowIteratorGetTags(_ iterator: CFTypeRef) -> UInt64
 @_silgen_name("SLSWindowIteratorGetSpaceTypeMask") private func SLSWindowIteratorGetSpaceTypeMask(_ iterator: CFTypeRef) -> UInt64
 
 @_silgen_name("CGSCopySpacesForWindows") private func CGSCopySpacesForWindows(_ cid: Int32, _ mask: Int32, _ wids: CFArray) -> CFArray?
@@ -46,21 +47,29 @@ func space(of wid: CGWindowID) -> Int? {
 }
 
 // Measured on macOS 27.2.1: a window on another Space keeps this attribute bit, while minimized windows,
-// hidden apps and inactive native tabs clear it. The space type bit marks a fullscreen Space.
+// hidden apps and inactive native tabs clear it. The space type bit marks a fullscreen Space. The minimized tag
+// bit is AltTab's (WsWindowState), set only while a window sits in the Dock.
 private let orderedInAttribute: UInt64 = 0x2
 private let fullscreenSpaceType: UInt64 = 0x20
+private let minimizedTag: UInt64 = 1 << 60
 
-func windowsOrderedInOnNormalSpaces(_ wids: [CGWindowID]) -> Set<CGWindowID> {
-    guard !wids.isEmpty else { return [] }
+enum OffscreenState { case onOtherSpace, onFullscreenSpace, minimized }
+
+func offscreenStates(_ wids: [CGWindowID]) -> [CGWindowID: OffscreenState] {
+    guard !wids.isEmpty else { return [:] }
     let query = SLSWindowQueryWindows(CGSMainConnectionID(), wids as CFArray, 0).takeRetainedValue()
     let iterator = SLSWindowQueryResultCopyWindows(query).takeRetainedValue()
-    var result = Set<CGWindowID>()
+    var states: [CGWindowID: OffscreenState] = [:]
     while SLSWindowIteratorAdvance(iterator) {
-        let orderedIn = SLSWindowIteratorGetAttributes(iterator) & orderedInAttribute != 0
-        let onFullscreenSpace = SLSWindowIteratorGetSpaceTypeMask(iterator) & fullscreenSpaceType != 0
-        if orderedIn && !onFullscreenSpace { result.insert(SLSWindowIteratorGetWindowID(iterator)) }
+        let wid = SLSWindowIteratorGetWindowID(iterator)
+        if SLSWindowIteratorGetTags(iterator) & minimizedTag != 0 {
+            states[wid] = .minimized
+        } else if SLSWindowIteratorGetAttributes(iterator) & orderedInAttribute != 0 {
+            let fullscreen = SLSWindowIteratorGetSpaceTypeMask(iterator) & fullscreenSpaceType != 0
+            states[wid] = fullscreen ? .onFullscreenSpace : .onOtherSpace
+        }
     }
-    return result
+    return states
 }
 
 @_silgen_name("_AXUIElementCreateWithRemoteToken")

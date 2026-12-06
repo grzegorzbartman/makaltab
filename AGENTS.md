@@ -46,8 +46,8 @@ with this file. Ask the maintainer to confirm before you write code.
    it, and every user would lose their grant.
 9. **Keep all tunable values in `src/Config.swift`.** They mirror AltTab's "Titles" style at size "Small".
    Put no magic numbers in other files.
-10. **Keep the Swift code to about 800 lines in total.** `wc -l src/*.swift` counts them, and the count is
-    about 770 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
+10. **Keep the Swift code to about 900 lines in total.** `wc -l src/*.swift` counts them, and the count is
+    about 850 today. Prefer deleting code to adding it. Add a file only when the code does not fit any
     existing file.
 
 ## Code map
@@ -59,7 +59,7 @@ with this file. Ask the maintainer to confirm before you write code.
 | `src/Hotkey.swift` | Session event tap: ⌘⇥ session start, moves, commit on ⌘ release, cancel |
 | `src/Windows.swift` | Window list (CGWindowList for order, AX for titles and elements, the WindowServer for other Spaces) and focusing a window |
 | `src/Panel.swift` | Non-activating `NSPanel` with the list, layout, highlight, Desktop badges, delayed show |
-| `src/Config.swift` | Every size, delay, and ratio, and `Settings` (the one user setting, `showAllSpaces`, in UserDefaults) |
+| `src/Config.swift` | Every size, delay, and ratio, and `Setting`: the three menu toggles (`showAllSpaces`, `showMinimizedWindows`, `showWindowlessApps`), stored in UserDefaults under their raw values |
 | `src/Private.swift` | `_AXUIElementGetWindow`, `CGSSetSymbolicHotKeyEnabled`, the `SLSWindowQuery` calls for other Spaces, and `_AXUIElementCreateWithRemoteToken` for their AX element (linked from `SkyLight.framework`) |
 | `build.sh` | Compile, assemble `build/Makaltab.app`, sign (local certificate if present, else ad-hoc) |
 | `install.sh` | Clone or use a checkout, certificate, build, install to `~/Applications`, LaunchAgent, links |
@@ -108,6 +108,12 @@ Each of these facts cost time to find. Do not "fix" them away.
   dropped in v0.2.3: they put the current Desktop first, so a quick ⌘⇥ could not go back to a window on another
   Desktop. The first selection is `Windows.previousWindowIndex`, the most recently used window other than the
   focused one.
+- **One WindowServer query classifies every off-screen window.** `offscreenStates` reads the minimized tag bit
+  (`1 << 60`, from AltTab) and the ordered-in attribute: minimized, on another Space, or on a fullscreen Space.
+  A minimized tab group tags every tab, so a minimized window is listed only when `kAXWindows` has it, which
+  keeps one row per window. An app counts as windowless when none of its windows is on screen or in one of
+  those states, and hidden (⌘H) apps never count. Picking a windowless app calls
+  `NSWorkspace.openApplication`, which sends the reopen event a Dock click sends.
 - **The first `Windows.list` call is slow.** It takes about 350 ms, and later calls take 2 to 20 ms.
   `startTap` makes a warm-up call.
 - **The permission is tied to the signature.** An ad-hoc build gets a new signature every time, so a rebuild
@@ -176,6 +182,11 @@ The human runs these checks on macOS 27 after granting the permission:
    when the list spans more than one Desktop. Other-Space windows have their real titles. Picking one switches
    to its Space and that exact window. Minimized windows, inactive tabs, and hidden apps from other Spaces stay
    out of the list. With the option off, the list is as before.
+9. With **Show Minimized Windows** on, minimized windows come after all normal windows, gray, with a minus
+   mark. Picking one restores it from the Dock. A minimized Safari window with several tabs is one row.
+10. With **Show Apps Without Windows** on, running apps with no window (not hidden with ⌘H) come last, gray,
+    with a dashed app mark. Picking one opens a window, like a Dock click. A quick ⌘⇥ never lands on rows from
+    items 9 and 10.
 
 ## Code style
 

@@ -25,13 +25,16 @@ if args.contains("--restore") {
     exit(0)
 }
 if args.contains("--list") {
-    let allSpaces = args.contains("--all-spaces") || Settings.showAllSpaces
+    var options = ListOptions()
+    options.allSpaces = options.allSpaces || args.contains("--all-spaces")
+    options.minimized = options.minimized || args.contains("--minimized")
+    options.windowless = options.windowless || args.contains("--windowless")
     for pass in ["cold", "warm"] {
         let start = Date()
-        let windows = Windows.list(allSpaces: allSpaces)
+        let windows = Windows.list(options)
         print("\(pass): AX trusted \(AXIsProcessTrusted()), \(windows.count) windows, \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         if pass == "warm" {
-            for (i, w) in windows.enumerated() { print("  \(i). \(w.desktop.map { "Desktop \($0) " } ?? "")[\(w.appName)] \(w.title)") }
+            for (i, w) in windows.enumerated() { print("  \(i). \(w.kind) \(w.desktop.map { "Desktop \($0) " } ?? "")[\(w.appName)] \(w.title)") }
         }
     }
     exit(0)
@@ -62,7 +65,7 @@ func focusSelected() {
 }
 
 hotkey.onStart = { backwards in
-    windows = Windows.list(allSpaces: Settings.showAllSpaces)
+    windows = Windows.list()
     guard !windows.isEmpty else { return }
     selected = backwards ? windows.count - 1 : Windows.previousWindowIndex(in: windows) ?? 0
     panel.scheduleShow(windows, selected: selected)

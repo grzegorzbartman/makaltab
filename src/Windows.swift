@@ -1,6 +1,8 @@
 import AppKit
 
 struct WindowInfo {
+    enum Kind { case normal, minimized, windowless }
+
     let id: CGWindowID
     let pid: pid_t
     let appName: String
@@ -8,7 +10,14 @@ struct WindowInfo {
     let icon: NSImage?
     let cgBounds: CGRect
     let element: AXUIElement?
+    var kind = Kind.normal
     var desktop: Int? = nil
+}
+
+struct ListOptions {
+    var allSpaces = Setting.showAllSpaces.isOn
+    var minimized = Setting.showMinimizedWindows.isOn
+    var windowless = Setting.showWindowlessApps.isOn
 }
 
 enum Windows {
@@ -19,48 +28,69 @@ enum Windows {
         let ownerName: String?
         let bounds: CGRect
         let onScreen: Bool
+
+        var appName: String { app?.localizedName ?? ownerName ?? "?" }
     }
 
-    // CGWindowList returns windows front to back, which is most recently used first on one Space. Minimized,
-    // hidden (⌘H) and fullscreen windows on other Spaces are not on screen, so they drop out.
-    static func list(allSpaces: Bool) -> [WindowInfo] {
-        let options: CGWindowListOption = allSpaces ? [.optionAll, .excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
+    // Normal windows come first, most recently used first. Minimized windows and apps without windows come after
+    // them, so a quick ⌘⇥ never lands on one. Hidden (⌘H) apps and fullscreen windows stay out.
+    static func list(_ options: ListOptions = ListOptions()) -> [WindowInfo] {
+        let everywhere = options.allSpaces || options.minimized || options.windowless
+        let cgOptions: CGWindowListOption = everywhere ? [.optionAll, .excludeDesktopElements] : [.optionOnScreenOnly, .excludeDesktopElements]
         noteFrontmostWindow()
-        guard let raw = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
+        guard let raw = CGWindowListCopyWindowInfo(cgOptions, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let candidates = raw.compactMap(candidate)
-        let onOtherSpaces = windowsOrderedInOnNormalSpaces(candidates.filter { !$0.onScreen }.map(\.id))
+        let offscreen = offscreenStates(candidates.filter { !$0.onScreen }.map(\.id))
         let trusted = AXIsProcessTrusted()
         var axByPid: [pid_t: [CGWindowID: AXUIElement]] = [:]
-        var current: [WindowInfo] = []
-        let otherCandidates = candidates.filter { !$0.onScreen && onOtherSpaces.contains($0.id) }
-        let otherElements = trusted ? otherSpaceElements(otherCandidates) : [:]
-        let other = otherCandidates.map { c in
-            let appName = c.app?.localizedName ?? c.ownerName ?? "?"
-            let element = otherElements[c.id]
-            let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
-            return WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
-                              icon: c.app?.icon, cgBounds: c.bounds, element: element)
-        }
-        for c in candidates where c.onScreen {
-            let appName = c.app?.localizedName ?? c.ownerName ?? "?"
+        func axElement(_ c: Candidate) -> AXUIElement? {
             let byId = axByPid[c.pid] ?? axWindows(c.pid)
             axByPid[c.pid] = byId
-            let element = byId[c.id]
+            return byId[c.id]
+        }
+
+        var normal: [WindowInfo] = []
+        for c in candidates where c.onScreen {
+            let element = axElement(c)
             let isAppWindow = element != nil || !trusted
             guard isAppWindow else { continue }
             if let element, bool(element, "AXFullScreen") { continue }
-            let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
-            current.append(WindowInfo(id: c.id, pid: c.pid, appName: appName, title: title.isEmpty ? appName : title,
-                                      icon: c.app?.icon, cgBounds: c.bounds, element: element))
+            normal.append(info(c, element))
         }
-        guard allSpaces else { return byRecentUse(current) }
-        let desktops = desktopNumbersBySpace()
-        var all = byRecentUse(current + other)
-        for i in all.indices { all[i].desktop = space(of: all[i].id).flatMap { desktops[$0] } }
-        return all
+        if options.allSpaces {
+            let others = candidates.filter { offscreen[$0.id] == .onOtherSpace }
+            let elements = trusted ? otherSpaceElements(others) : [:]
+            normal += others.map { info($0, elements[$0.id]) }
+        }
+        var result = byRecentUse(normal)
+        if options.allSpaces {
+            let desktops = desktopNumbersBySpace()
+            for i in result.indices { result[i].desktop = space(of: result[i].id).flatMap { desktops[$0] } }
+        }
+        if options.minimized {
+            // A minimized tab group tags every tab; kAXWindows lists only the active tab, so the others drop out.
+            let minimized = candidates.filter { offscreen[$0.id] == .minimized }
+                .compactMap { c in axElement(c).map { info(c, $0, kind: .minimized) } }
+            result += byRecentUse(minimized)
+        }
+        if options.windowless {
+            let pidsWithWindows = Set(candidates.filter { $0.onScreen || offscreen[$0.id] != nil }.map(\.pid))
+            result += NSWorkspace.shared.runningApplications
+                .filter { $0.activationPolicy == .regular && !$0.isHidden && $0.processIdentifier != getpid() }
+                .filter { !pidsWithWindows.contains($0.processIdentifier) }
+                .map { WindowInfo(id: 0, pid: $0.processIdentifier, appName: $0.localizedName ?? "?",
+                                  title: $0.localizedName ?? "?", icon: $0.icon, cgBounds: .zero, element: nil, kind: .windowless) }
+        }
+        return result
     }
 
-    static func warmUp() { _ = list(allSpaces: Settings.showAllSpaces) }
+    private static func info(_ c: Candidate, _ element: AXUIElement?, kind: WindowInfo.Kind = .normal) -> WindowInfo {
+        let title = element.flatMap { string($0, kAXTitleAttribute) } ?? ""
+        return WindowInfo(id: c.id, pid: c.pid, appName: c.appName, title: title.isEmpty ? c.appName : title,
+                          icon: c.app?.icon, cgBounds: c.bounds, element: element, kind: kind)
+    }
+
+    static func warmUp() { _ = list() }
 
     // Most recently used first. The z-order is not usable for this: activating an app brings all of its windows
     // forward, so a second window of the same app would land between the current window and the previous one.
@@ -94,7 +124,7 @@ enum Windows {
     static func previousWindowIndex(in windows: [WindowInfo]) -> Int? {
         let rank = recentRank
         return windows.indices
-            .filter { windows[$0].id != focusedWindow }
+            .filter { windows[$0].kind == .normal && windows[$0].id != focusedWindow }
             .min { (rank[windows[$0].id] ?? .max, $0) < (rank[windows[$1].id] ?? .max, $1) }
     }
 
@@ -125,12 +155,22 @@ enum Windows {
     }
 
     static func focus(_ window: WindowInfo) {
+        if window.kind == .windowless { return reopen(window.pid) }
         noteUsed(window.id)
         guard let element = window.element ?? axWindowsByBruteForce(pid: window.pid, wids: [window.id])[window.id] else { return }
+        if window.kind == .minimized {
+            AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        }
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(window.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
         NSRunningApplication(processIdentifier: window.pid)?.activate()
+    }
+
+    // Like a Dock click: the app gets a reopen event, and most apps answer it with a new window.
+    private static func reopen(_ pid: pid_t) {
+        guard let url = NSRunningApplication(processIdentifier: pid)?.bundleURL else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private static func candidate(_ w: [String: Any]) -> Candidate? {

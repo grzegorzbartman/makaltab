@@ -11,9 +11,9 @@ to switch.
 - **One permission.** makaltab needs only **Device Control and Data Access**, which was called Accessibility
   before macOS 27. It needs no screen recording, camera, or microphone access. Thumbnails would need screen
   recording, so there are none.
-- **One setting.** There is no settings window, no updater framework, and no telemetry. The menu bar icon has a
-  menu with the version, the update status, **Show Windows from All Spaces**, and **Quit Makaltab**.
-- **Small enough to read.** makaltab is about 770 lines of Swift, counted with `wc -l src/*.swift`. It has no
+- **Three switches, no settings window.** There is no updater framework and no telemetry. The menu bar icon
+  has a menu with the version, the update status, three options that are off by default, and **Quit Makaltab**.
+- **Small enough to read.** makaltab is about 850 lines of Swift, counted with `wc -l src/*.swift`. It has no
   dependencies and no Xcode project. The installer builds it from source on your Mac.
 
 ## Usage
@@ -36,6 +36,13 @@ To also list windows from your other Spaces, turn on **Show Windows from All Spa
 is off by default. Windows from all Spaces then share one list, most recently used first, and each row shows
 its Desktop number in a small badge on the right. Each row shows the window title, such as the page in Safari.
 When you pick a window on another Space, macOS switches to that Space.
+
+Two more menu options add rows at the end of the list, after all normal windows, so a quick ⌘⇥ never lands on
+them. Their titles are gray and a small mark on the right says what they are.
+
+- **Show Minimized Windows** lists windows that are minimized to the Dock. Picking one restores it.
+- **Show Apps Without Windows** lists running apps whose last window you closed. Picking one acts like a Dock
+  click, so most apps open a new window.
 
 makaltab works with [AeroSpace](https://github.com/nikitabobko/AeroSpace) and
 [Makaron](https://github.com/grzegorzbartman/makaron). All AeroSpace workspaces are on one macOS Space, so every
@@ -139,8 +146,8 @@ shortcut off while it runs and turns it back on when it quits. If Makaltab could
 ```
 
 **A window is missing from the list.** By default, Makaltab lists only windows on the current macOS Space. Turn
-on **Show Windows from All Spaces** to include the other Spaces. Makaltab leaves out minimized, hidden, and
-fullscreen windows on purpose. To see the windows that Makaltab sees, run:
+on **Show Windows from All Spaces** to include the other Spaces. Minimized windows and apps without windows
+appear only with their menu options on. Makaltab always leaves out apps hidden with ⌘H and fullscreen windows. To see the windows that Makaltab sees, run:
 
 ```bash
 ~/Applications/Makaltab.app/Contents/MacOS/Makaltab --list

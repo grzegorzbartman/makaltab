@@ -103,9 +103,20 @@ private final class ListView: NSView {
         paragraph.lineBreakMode = .byTruncatingTail
         return [.font: ListView.font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph]
     }()
+    private let dimmedTitleAttributes: [NSAttributedString.Key: Any] = {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        return [.font: ListView.font, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph]
+    }()
+    private static let markerConfiguration = NSImage.SymbolConfiguration(pointSize: Config.badgeFontSize, weight: .bold)
+        .applying(.init(paletteColors: [.secondaryLabelColor]))
+    private static let minimizedMarker = NSImage(systemSymbolName: "minus.circle", accessibilityDescription: "Minimized")?
+        .withSymbolConfiguration(markerConfiguration)
+    private static let windowlessMarker = NSImage(systemSymbolName: "app.dashed", accessibilityDescription: "No windows")?
+        .withSymbolConfiguration(markerConfiguration)
     private let badgeAttributes: [NSAttributedString.Key: Any] = [
-        .font: NSFont.systemFont(ofSize: Config.badgeFontSize, weight: .semibold),
-        .foregroundColor: NSColor.secondaryLabelColor,
+        .font: NSFont.systemFont(ofSize: Config.badgeFontSize, weight: .bold),
+        .foregroundColor: NSColor.labelColor,
     ]
 
     override var isFlipped: Bool { true }
@@ -160,11 +171,21 @@ private final class ListView: NSView {
         windows[index].icon?.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1,
                                   respectFlipped: true, hints: nil)
         var textMaxX = row.maxX - Config.rowPadding
-        if showsDesktops, let desktop = windows[index].desktop {
+        let marker = switch windows[index].kind {
+        case .normal: nil as NSImage?
+        case .minimized: ListView.minimizedMarker
+        case .windowless: ListView.windowlessMarker
+        }
+        if let marker {
+            let rect = NSRect(x: textMaxX - Config.badgeHeight, y: row.midY - Config.badgeHeight / 2,
+                              width: Config.badgeHeight, height: Config.badgeHeight)
+            marker.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            textMaxX = rect.minX - Config.iconTitleSpacing
+        } else if showsDesktops, let desktop = windows[index].desktop {
             let text = String(desktop)
             let size = badgeSize(text)
             let badge = NSRect(x: textMaxX - size.width, y: row.midY - size.height / 2, width: size.width, height: size.height)
-            NSColor.secondaryLabelColor.withAlphaComponent(Config.highlightAlpha).setFill()
+            NSColor.labelColor.withAlphaComponent(Config.badgeFillAlpha).setFill()
             NSBezierPath(roundedRect: badge, xRadius: size.height / 2, yRadius: size.height / 2).fill()
             let textSize = (text as NSString).size(withAttributes: badgeAttributes)
             (text as NSString).draw(at: NSPoint(x: badge.midX - textSize.width / 2, y: badge.midY - textSize.height / 2),
@@ -173,8 +194,9 @@ private final class ListView: NSView {
         }
         let textX = iconRect.maxX + Config.iconTitleSpacing
         let textRect = NSRect(x: textX, y: row.midY - ListView.lineHeight / 2, width: textMaxX - textX, height: ListView.lineHeight)
+        let attributes = windows[index].kind == .normal ? titleAttributes : dimmedTitleAttributes
         (windows[index].title as NSString).draw(with: textRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-                                                attributes: titleAttributes)
+                                                attributes: attributes)
     }
 
     override func mouseDown(with event: NSEvent) {

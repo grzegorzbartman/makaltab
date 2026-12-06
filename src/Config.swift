@@ -9,7 +9,8 @@ enum Config {
     static let panelCornerRadius: CGFloat = 23
     static let rowCornerRadius: CGFloat = 10
     static let iconTitleSpacing: CGFloat = 5
-    static let badgeFontSize: CGFloat = 11
+    static let badgeFontSize: CGFloat = 12
+    static let badgeFillAlpha: CGFloat = 0.25
     static let badgeHeight: CGFloat = 16
     static let badgePadding: CGFloat = 5
     static let highlightBorder: CGFloat = 2
@@ -21,11 +22,19 @@ enum Config {
     static let maxScreenHeightShare: CGFloat = 0.8
 }
 
-enum Settings {
-    private static let showAllSpacesKey = "showAllSpaces"
+enum Setting: String, CaseIterable {
+    case showAllSpaces, showMinimizedWindows, showWindowlessApps
 
-    static var showAllSpaces: Bool {
-        get { UserDefaults.standard.bool(forKey: showAllSpacesKey) }
-        set { UserDefaults.standard.set(newValue, forKey: showAllSpacesKey) }
+    var title: String {
+        switch self {
+        case .showAllSpaces: "Show Windows from All Spaces"
+        case .showMinimizedWindows: "Show Minimized Windows"
+        case .showWindowlessApps: "Show Apps Without Windows"
+        }
+    }
+
+    var isOn: Bool {
+        get { UserDefaults.standard.bool(forKey: rawValue) }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: rawValue) }
     }
 }
